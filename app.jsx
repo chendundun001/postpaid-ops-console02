@@ -19,20 +19,19 @@ const ROLES = {
   developer: { label: "企业开发者 · 权限验证", short: "开", title: "企业开发者", permissions: [] }
 };
 const NAV = [
-  { group: "工作台", items: [{ id: "overview", label: "运营总览", icon: "home" }] },
-  { group: "客户管理", items: [{ id: "customer-pool", label: "企业客户名录", icon: "building" }] },
+  { group: "工作台", items: [{ id: "overview", label: "首页", icon: "home" }] },
+  { group: "客户管理", items: [
+    { id: "customer-pool", label: "企业客户", icon: "building" },
+    { id: "individual-customers", label: "个人客户", icon: "user" }
+  ] },
   { group: "信用管理", items: [
     { id: "credit", label: "授信台账", icon: "credit" },
     { id: "approvals", label: "审批中心", icon: "approval" },
     { id: "receipts", label: "到账与抵欠", icon: "receipt" },
     { id: "receivables", label: "信用账款", icon: "ledger" },
-    { id: "risk", label: "临时额度与延停", icon: "alert" }
-  ] },
-  { group: "月度对账管理", items: [
+    { id: "risk", label: "临时额度与延停", icon: "alert" },
     { id: "statements", label: "月度对账单", icon: "statement" },
-    { id: "disputes", label: "异议处理", icon: "dispute" }
-  ] },
-  { group: "运营保障", items: [
+    { id: "disputes", label: "异议处理", icon: "dispute" },
     { id: "adjustments", label: "退款与冲正", icon: "receipt" },
     { id: "exceptions", label: "异常处理", icon: "exception" },
     { id: "audit", label: "操作审计", icon: "audit" }
@@ -41,7 +40,8 @@ const NAV = [
 const TITLES = {
   expenses:['企业账务','费用明细','充值退款记账记录'],
   overview: ["OPERATIONS / CONTROL ROOM", "运营总览", "集中查看授信、资金、账款与月度对账的待办；对象状态分开管理。"],
-  "customer-pool": ["CUSTOMERS / BUSINESS DIRECTORY", "企业客户名录", "企业基础名录与授信台账分开；未提交授信申请的企业不会自动生成授信账户。"],
+  "customer-pool": ["CUSTOMER / ENTERPRISE", "企业客户", "查看当前项目中的企业账户与未申请授信客户；客户资料与授信账户状态分开展示。"],
+  "individual-customers": ["CUSTOMER / INDIVIDUAL", "个人客户", "当前项目数据源未提供个人客户记录。"],
   credit: ["POSTPAID / CREDIT REGISTER", "授信台账", "以商户 ID 管理基础及临时授信；授信配置变更保留版本并走审批。"],
   approvals: ["APPROVALS / SEGREGATION OF DUTIES", "审批中心", "商务提交授信申请后直接进入授权审批；系统校验提交人与审批人分离。"],
   receipts: ["CASH / RECEIPT ALLOCATION", "到账与抵欠", "仅核实实际到账及商户归属后入账；抵欠由系统按既定优先级自动分配。"],
@@ -412,6 +412,23 @@ function withRefundSample(data) {
 }
 function seedData() {
   return {
+    usageEvents: [
+      { id: "USE-DEMO-01", merchantId: "MCH-10028", model: "Doubao-Pro-32K", at: "2026-11-17 09:12", amount: 128.4, status: "已结算", sample: true },
+      { id: "USE-DEMO-02", merchantId: "MCH-10072", model: "Doubao-Seed-1.8", at: "2026-11-16 15:28", amount: 86.2, status: "已结算", sample: true },
+      { id: "USE-DEMO-03", merchantId: "MCH-10132", model: "Doubao-Pro-32K", at: "2026-11-15 11:04", amount: 244.8, status: "已结算", sample: true },
+      { id: "USE-DEMO-04", merchantId: "MCH-10028", model: "Pixel-Art-4K", at: "2026-11-14 16:40", amount: 64, status: "已结算", sample: true },
+      { id: "USE-DEMO-05", merchantId: "MCH-10145", model: "Video-Create-1.2", at: "2026-11-12 10:33", amount: 318, status: "已结算", sample: true },
+      { id: "USE-DEMO-06", merchantId: "MCH-10072", model: "Doubao-Pro-32K", at: "2026-11-10 13:50", amount: 172.6, status: "已结算", sample: true },
+      { id: "USE-DEMO-07", merchantId: "MCH-10132", model: "Vision-Inspect-2.0", at: "2026-11-08 08:24", amount: 91.5, status: "已结算", sample: true },
+      { id: "USE-DEMO-U31-01", merchantId: "U-20031", merchant: "林间拾光", model: "Doubao-Seed-1.8", at: "2026-11-17 08:20", amount: 24.6, status: "已结算", sample: true },
+      { id: "USE-DEMO-U44-01", merchantId: "U-20044", merchant: "周屿", model: "Doubao-Pro-32K", at: "2026-11-16 20:10", amount: 38.2, status: "已结算", sample: true },
+      { id: "USE-DEMO-U58-01", merchantId: "U-20058", merchant: "Mira Chen", model: "Pixel-Art-4K", at: "2026-11-14 16:52", amount: 12.5, status: "已结算", sample: true }
+    ],
+    individuals: [
+      { id: "U-20031", name: "林间拾光", email: "lin.demo@example.invalid", phone: "13800002031", status: "启用", registered: "2026-09-12 10:20", lastActive: "2026-11-17 09:42", cash: 268.5, consume: 731.5, threshold: 100, sales: "", sample: true },
+      { id: "U-20044", name: "周屿", email: "zhou.demo@example.invalid", phone: "13900002044", status: "启用", registered: "2026-10-03 14:08", lastActive: "2026-11-16 21:15", cash: 0, consume: 1200, threshold: 200, sales: "", sample: true },
+      { id: "U-20058", name: "Mira Chen", email: "mira.demo@example.invalid", phone: "13700002058", status: "禁用", registered: "2026-08-21 08:30", lastActive: "2026-10-28 17:03", cash: 16.2, consume: 183.8, threshold: 50, sales: "", sample: true }
+    ],
     accounts: [
       { id: "CR-2026-001", merchantId: "MCH-10028", merchant: "澄星智能科技有限公司", legalName: "澄星智能科技有限公司", status: "生效中", baseLimit: 200000, tempLimit: 50000, tempUntil: "2026-12-15 23:59", used: 66000, reserved: 5000, cash: 12680, overdue: 0, unbilled: 1000, unbilledPeriods: [{ period: "2026-10", billingRootId: "ST-2026-10-10028", amount: 1000 }], effectiveAt: "2026-08-01 00:00", expiresAt: "2027-07-31 23:59", dueRule: "次月 15 日 23:59:59", extension: null, contact: "财务联系人已核验" },
       { id: "CR-2026-002", merchantId: "MCH-10041", merchant: "北辰云图软件有限公司", legalName: "北辰云图软件有限公司", status: "生效中", baseLimit: 120000, tempLimit: 0, tempUntil: "", used: 118000, reserved: 4200, cash: 0, overdue: 118000, unbilled: 0, effectiveAt: "2026-06-01 00:00", expiresAt: "2027-05-31 23:59", dueRule: "次月 15 日 23:59:59", extension: null, contact: "财务联系人待复核" },
@@ -598,6 +615,8 @@ function readSavedData() {
     return {
       ...defaults,
       ...parsed,
+      usageEvents: mergeBy(defaults.usageEvents, parsed.usageEvents, "id"),
+      individuals: mergeBy(defaults.individuals, parsed.individuals, "id"),
       accounts: mergeBy(defaults.accounts, (Array.isArray(parsed.accounts) ? parsed.accounts : []).filter(a => !noApplicationIds.has(a.merchantId)), "merchantId").map(account => {
         const seed = defaults.accounts.find(item => item.merchantId === account.merchantId);
         if (!seed?.unbilledPeriods?.length || account.unbilledPeriods) return account;
@@ -637,8 +656,10 @@ function Icon({ name, size = 17 }) {
     dispute: <><path d="M4 5h16v12H9l-5 4z"/><path d="M8 9h8M8 13h5"/></>,
     exception: <><path d="M12 8v5M12 16h.01"/><circle cx="12" cy="12" r="9"/></>,
     audit: <><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/></>,
+    user: <><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c.7-3.3 3.1-5 7.5-5s6.8 1.7 7.5 5"/></>,
     search: <><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></>,
     plus: <><path d="M12 5v14M5 12h14"/></>,
+    edit: <><path d="m4 16.5-.8 4.3 4.3-.8L19.7 7.8a2 2 0 0 0-2.8-2.8L4 16.5z"/><path d="m15.5 6.5 2.8 2.8"/></>,
     chevron: <path d="m9 18 6-6-6-6"/>,
     down: <path d="m6 9 6 6 6-6"/>,
     close: <><path d="m6 6 12 12M18 6 6 18"/></>,
@@ -1300,15 +1321,11 @@ function App({initialData, initialRevision}) {
   }
 
   function CustomerPoolPage() {
-    const items = pageSearch(data.prospects || [], p => `${p.name} ${p.merchantId} ${p.owner} ${p.note}`);
-    return <><PageHead actions={<Button onClick={()=>exportCsv("enterprise-customer-pool.csv", [["企业","商户 ID","客户状态","现有结算方式","授信申请状态","商务负责人","说明"], ...items.map(p=>[p.name,p.merchantId,p.customerStatus,p.settlementMode,p.creditApplicationStatus,p.owner,p.note])])} icon="download">导出客户名录</Button>} />
-      <div className="grid grid-3" style={{marginBottom:14}}><Metric label="企业客户名录" value={`${items.length}`} foot="来源为既有企业客户基础信息" icon="building"/><Metric label="未申请授信" value={`${items.filter(p=>p.creditApplicationStatus==="未申请授信").length}`} foot="不生成授信账户或信用额度" icon="credit"/><Metric label="授信台账关联" value="0" foot="客户提出申请并由商务录入后才建档" icon="lock"/></div>
-      <Panel title="企业客户名录 · 未申请授信" subtitle="本页为独立客户基础名录示例，不属于授信台账；不会因客户存在于平台而自动创建授信记录。" icon="building" flush>
-        <div className="toolbar"><div className="toolbar-left"><div className="search-box"><Icon name="search" size={14}/><input className="search-input" value={query} placeholder="查询企业名称 / 商户 ID / 商务负责人" onChange={e=>setQuery(e.target.value)}/></div><Button onClick={()=>setQuery("")}>重置</Button></div><div className="toolbar-right"><Badge tone="neutral">不含资金 / 授信信息</Badge></div></div>
-        <div className="table-wrap"><table><thead><tr><th>企业名称 / 商户 ID</th><th>客户状态</th><th>当前结算方式</th><th>授信申请状态</th><th>商务负责人</th><th>说明</th></tr></thead><tbody>{items.map(p=><tr key={p.merchantId}><td><span className="merchant-name">{p.name}</span><span className="table-sub mono">{p.merchantId}</span></td><td><Badge tone="good">{p.customerStatus}</Badge></td><td>{p.settlementMode}</td><td><Badge tone="neutral">{p.creditApplicationStatus}</Badge></td><td>{p.owner}</td><td style={{whiteSpace:"normal",minWidth:220}}>{p.note}</td></tr>)}</tbody></table>{items.length===0&&<Empty title="没有匹配的企业名录记录"/>}</div>
-        <div className="panel-body"><div className="flow-strip"><span className="flow-node active">企业客户基础名录</span><span className="flow-arrow">→</span><span className="flow-node">客户向商务提出授信申请</span><span className="flow-arrow">→</span><span className="flow-node">商务录入并创建授信申请</span><span className="flow-arrow">→</span><span className="flow-node">进入授信台账</span></div><div className="form-help" style={{marginTop:9}}>当前列表中的企业不会自动出现在授信台账。只有商务受理到用户申请并录入申请后，才创建授信申请/台账记录。</div></div>
-      </Panel>
-    </>;
+    return <window.CustomerManagement data={data} money={money} effectiveLimit={effectiveLimit} creditRemaining={creditRemaining} overdueFor={overdueFor} simTime={simTime} openAccount={openAccount} commit={commit} exportCsv={exportCsv} onRecharge={merchantId=>setModal({kind:"receipt-register",initial:{merchantId}})} />;
+  }
+
+  function IndividualCustomersPage() {
+    return <window.CustomerManagement individual data={data} money={money} effectiveLimit={effectiveLimit} creditRemaining={creditRemaining} overdueFor={overdueFor} simTime={simTime} openAccount={openAccount} commit={commit} exportCsv={exportCsv} onRecharge={()=>toast("个人客户充值不属于企业到账工作流；该演示数据仅支持查看。","warn")} />;
   }
 
   function CreditPage() {
@@ -1741,6 +1758,7 @@ function App({initialData, initialRevision}) {
       case 'expenses': return <window.EnterpriseExpenses data={data} merchantId={portalMerchantId} onMerchant={setPortalMerchantId} openTrace={(id,source=false)=>{const doc=data.reversals.find(r=>r.id===id);setDrawer(source&&doc?.statementId?{type:'statement',id:doc.statementId}:{type:source?'fundingSource':'funding',id});}}/>;
       case "overview": return <Dashboard />;
       case "customer-pool": return <CustomerPoolPage />;
+      case "individual-customers": return <IndividualCustomersPage />;
       case "credit": return <CreditPage />;
       case "approvals": return <ApprovalsPage />;
       case "receivables": return <ReceivablesPage />;
