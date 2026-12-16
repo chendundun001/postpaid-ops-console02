@@ -1321,7 +1321,7 @@ function App({initialData, initialRevision}) {
   }
 
   function CustomerPoolPage() {
-    return <window.CustomerManagement data={data} money={money} effectiveLimit={effectiveLimit} creditRemaining={creditRemaining} overdueFor={overdueFor} simTime={simTime} openAccount={openAccount} commit={commit} exportCsv={exportCsv} onRecharge={merchantId=>setModal({kind:"receipt-register",initial:{merchantId}})} />;
+    return <window.CustomerManagement data={data} money={money} effectiveLimit={effectiveLimit} creditRemaining={creditRemaining} overdueFor={overdueFor} simTime={simTime} openAccount={openAccount} commit={commit} exportCsv={exportCsv} onRecharge={merchantId=>{navigate("receipts");setModal({kind:"receipt-register",initial:{merchantId}})}} />;
   }
 
   function IndividualCustomersPage() {
