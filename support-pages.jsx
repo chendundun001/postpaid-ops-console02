@@ -149,14 +149,10 @@ function DashboardPage({ data, role, actor, can, simTime, statementBillingAt, op
   });
   const waitingStatement = latestStatements.filter(s => statementBillingAt(s.period) <= simTime && ["待财务核对", "待发布", "待确认", "异议处理中"].includes(s.status)).length;
   const tasks = [
-    ...(can('reversal-approve') ? data.reversals.filter(r=>ReversalPolicy.pending(r.status)&&r.requester!==actor).slice(0,1).map(r=>({title:`资金冲正待财务审核 · ${r.statementId||r.receiptId}`,meta:`${r.id}　申请人 ${r.requester}`,page:'reversalQueue',tone:'warn'})) : []),
-    ...(can('finance') ? ['待财务审核','待打款'].flatMap(status=>{const rows=(data.rechargeRefunds||[]).filter(r=>r.status===status);return rows.length?[{title:`充值退款 · ${status}`,meta:`${rows.length} 笔 · ${rows[0].merchant} · ${rows[0].id}`,page:'adjustments',tone:'warn'}]:[];}) : []),
-    ...(can('dispute') ? ['已更正待回复','待财务核查'].filter(status=>data.disputes.some(d=>d.status===status)).map(status=>({title:`对账异议 · ${status}`,meta:`${data.disputes.filter(d=>d.status===status).length} 条`,page:'disputes',tone:'warn'})) : []),
     ...(can("finance") ? data.receipts.filter(r => r.status === "待核验").slice(0, 2).map(r => ({ title: `待核验到账 · ${r.merchant}`, meta: `${r.id}　${money(r.amount)}　有效到账 ${r.receivedAt}`, page: "receipts", tone: "warn" })) : []),
     ...(can("approve") ? data.requests.filter(r => r.stage === "approval").slice(0, 1).map(r => ({ title: `申请待授权审批 · ${r.merchant}`, meta: `${r.id}　${r.type}　提交人 ${r.applicant}`, page: "approvals", tone: "info" })) : []),
     ...(can("statement") ? data.creditBills.filter(b => b.type !== "自然月账款" && b.status === "待财务核对").slice(0, 1).map(b => ({ title: `信用账款待财务核对 · ${b.merchant}`, meta: `${b.id}　${b.period}　${b.type} ${money(b.amount)}`, page: "receivables", bill: b, tone: "warn" })) : []),
     ...(can("statement") ? data.creditBills.filter(b => b.type !== "自然月账款" && b.status === "审核通过待发布").slice(0, 1).map(b => ({ title: `信用账款待正式发布 · ${b.merchant}`, meta: `${b.id}　${b.period}　${money(b.amount)}`, page: "receivables", bill: b, tone: "info" })) : []),
-    ...(can("refund-approve") ? data.refunds.filter(r => r.status === "待授权审批").slice(0, 1).map(r => ({ title: `消费退款待授权审批 · ${r.merchant}`, meta: `${r.id}　原调用 ${r.callId}　${money(r.requestedAmount)}`, page: "adjustments", tone: "warn" })) : []),
     ...(can("statement") ? latestStatements.filter(s => statementBillingAt(s.period) <= simTime && s.status === "待财务核对").slice(0, 1).map(s => ({ title: `月度对账单待财务核对 · ${s.merchant}`, meta: `${s.period}　V${s.version}　${money(s.amount)}`, page: "statements", tone: "warn" })) : []),
     ...(can("statement") ? latestStatements.filter(s => s.status === "待发布").slice(0, 1).map(s => ({ title: `月度对账单待发布 · ${s.merchant}`, meta: `${s.period}　V${s.version}　${money(s.amount)}`, page: "statements", tone: "info" })) : []),
     ...(can("exception-finance") || can("exception-tech") ? data.exceptions.filter(x => x.status !== "已关闭" && (role !== "tech" || x.ownerRole === "tech")).slice(0, 2).map(x => ({ title: `${x.type} · ${x.merchant}`, meta: `${x.id}　负责人 ${x.owner}　处理时限 ${x.dueAt}`, page: "exceptions", tone: x.severity === "高" ? "warn" : "info" })) : [])
@@ -257,42 +253,9 @@ function FormModal({ modal, data, preview, signatureFor, onClose, onSubmit, onWo
     "publish-credit-bill": { title: "发布正式信用账款", desc: "发布后形成企业付款义务并创建独立账款版本。补充账款截止时间取原截止与实际发布日期后第 12 个自然日的较晚者。", fields: [
       { name: "publishNote", label: "正式发布记录", type: "textarea", full: true, required: true }
     ], submit: "发布正式账款" },
-    "refund-request": { title: "申请消费退款", desc: "按原调用支付构成拆分现金/信用退款；信用部分再按已偿/未偿构成分配。待审批金额先占用可退额度，批准后才执行账务变更。", fields: [
-      ...(modal.differenceId?[]:[{name:'source',label:'核查来源',type:'select',required:true,options:['客户工单','计费核查','厂商回调核查'].map(value=>({value,label:value}))}]),
-      { name: "amount", label: "申请退款金额（CNY）", type: "number", min: 0.01, step: "0.01", required: true, help: `本次最多可退 ${money(modal.remaining || modal.maxAmount || 0)}。` },
-      { name: "reason", label: "退款原因", type: "textarea", full: true, required: true },
-      { name: "evidence", label: "关联凭证 / 客户工单", type: "text", full: true, required: true }
-    ], submit: "提交授权审批" },
-    "approve-refund": { title: "审批并执行退款", desc: "批准后系统按原调用现金/信用支付构成计算；未偿信用减少并释放占用，已偿信用退款回现金并继续自动抵欠。", fields: [
-      { name: "approvalNote", label: "审批依据", type: "textarea", full: true, required: true }
-    ], submit: "批准并执行" },
-    "reject-refund": { title: "驳回退款申请", desc: "驳回不改变原调用、账户现金或信用欠款。请说明原因并保留审计记录。", fields: [
-      { name: "approvalNote", label: "驳回原因", type: "textarea", full: true, required: true }
-    ], submit: "驳回申请" },
-    "reversal-request": { title: "申请资金冲正", desc: "提交后锁定相关到账及抵欠资金，由另一位财务审核人员审批。", fields: [
-      { name: "reversalType", label: "冲正类型", type: "select", required: true, options: [{ value: "distribution_error", label: "仅分配错误（保留真实到账）" }, { value: "receipt_error", label: "到账记录本身错误（撤销资金影响）" }] },
-      { name: "targetMerchantId", label: "正确商户（仅分配错误时填写）", type: "select", required: false, options: fundOpts },
-      { name: "reason", label: "冲正原因及依据", type: "textarea", full: true, required: true },
-      { name: "evidence", label: "关联凭证 / 银行流水核验材料", type: "text", full: true, required: true }
-    ], submit: "提交独立授权审批" },
-    "approve-reversal": { title: "审批并执行资金冲正", desc: "执行前系统复核来源流水、受影响账款及可逆现金；操作以反向流水追加，原流水不删除。", fields: [
-      { name: "approvalNote", label: "审批依据", type: "textarea", full: true, required: true }
-    ], submit: "批准并执行冲正" },
-    "reject-reversal": { title: "驳回冲正申请", desc: "驳回后解除本次冲正锁定，不改变原入账及抵欠结果。", fields: [
-      { name: "approvalNote", label: "驳回原因", type: "textarea", full: true, required: true }
-    ], submit: "驳回申请" },
     "confirm-statement": { title: "确认本期对账单", desc: "确认表示认可当前版本费用，不代表付款或授信恢复。请核对单号、版本及金额。", fields: [
       { name: "ack", label: "确认声明", type: "checkbox", full: true, required: true, text: "我已核对当前版本的汇总和明细；确认不会重复扣款，也不代表已经付款。" }
     ], submit: "确认此版本" },
-    "submit-dispute": { title: "提交账单异议", desc: "请具体指出模型、用量、价格或费用调整问题。异议不会自动延长付款期限。", fields: [
-      { name: "description", label: "问题描述", type: "textarea", full: true, required: true }
-    ], submit: "提交异议" },
-    "reply-dispute": { title: "回复企业异议", desc: "异议结论、对账单更正和信用应收调整分别留痕；异议本身不改变付款义务。", fields: [
-      ...(modal.item?.status==='待财务核查'?[{name:'nextStep',label:'核查结论',type:'select',required:true,options:[{value:'nochange',label:'账单无误'},{value:'correction',label:'需要更正'}]}]:[]),
-      {name:'basis',label:'核查依据',type:'textarea',full:true,required:true},
-      {name:'reply',label:'给客户的回复',type:'textarea',full:true,required:true,placeholder:'说明核对结果；如已更正，请说明更正明细、差额及付款影响。'},
-      {name:'proof',label:'回复凭证',type:'file',multiple:true,full:true,accept:'.pdf,.png,.jpg,.jpeg,.xlsx,.xls,.doc,.docx'}
-    ], submit: "发送回复" },
     "create-correction": { title: "创建月度对账单与信用账款更正版", desc: "基于当前已发布版本创建新草稿。原版本与还款流水保留；更正发布后按差额生成信用账款新版本，不覆盖原账款。", fields: [
       { name: "reason", label: "更正原因与依据", type: "textarea", full: true, required: true },
     ], submit: "创建更正草稿" },
@@ -353,28 +316,12 @@ function FormModal({ modal, data, preview, signatureFor, onClose, onSubmit, onWo
       if (modal.kind === "review-statement") values.reviewNote = `已核对 ${modal.item?.period || "本期"} 主体、消费明细、价格快照及费用调整；汇总与明细一致。`;
      if (modal.kind === "review-credit-bill") { values.reviewResult = "pass"; values.reviewNote = `已核对 ${modal.item?.period || "本期"} 消费明细、价格快照、抵欠记录、商户主体与付款规则；补充账款不覆盖原账款。`; }
     if (modal.kind === "publish-credit-bill") values.publishNote = `财务核对通过，正式发布 ${modal.item?.type || "信用账款"}；保留原消费账期及关联记录。`;
-    if (modal.kind === "refund-request") values.amount = modal.remaining || modal.maxAmount || "";
-    if (modal.kind === "reversal-request") {
-      values.reversalType = "distribution_error";
-      values.targetMerchantId = data.accounts.find(a=>a.merchantId!==(modal.item?.currentMerchantId||modal.item?.merchantId))?.merchantId || "";
-    }
-    if (modal.kind === "approve-refund" || modal.kind === "reject-refund") values.approvalNote = modal.kind === "approve-refund" ? "已复核原调用支付构成、剩余可退金额及客户凭证，批准按原路径退款并自动抵欠。" : "申请依据不足，退回补充凭证；本次不改变账务。";
-    if (modal.kind === "approve-reversal" || modal.kind === "reject-reversal") values.approvalNote = modal.kind === "approve-reversal" ? "已复核银行流水、商户归属、分配关联及冲正影响，批准按原流水追加反向记录。" : "冲正依据不足，维持原资金流水并解除本次申请锁定。";
     if (modal.kind === 'create-correction') values.amounts = {};
-    if (modal.kind === 'reply-dispute') {values.nextStep='nochange';values.basis=modal.item.investigation||'';}
     if (modal.kind === "resolve-exception") values.result = "已关闭";
     return values;
   }, [modal.kind, modal.id, modal.item?.id, modal.initialRequest?.id, modal.adjustmentSource?.id]);
   const [values, setValues] = useState(initial);
-  const refundForm=modal.kind==='refund-request', refundReview=['approve-refund','reject-refund'].includes(modal.kind);
-  const currentRefund=refundForm?{callId:modal.item.callId,requestedAmount:Number(values.amount),differenceId:modal.differenceId}:refundReview?modal.item:null;
-  const call=currentRefund && data.calls.find(c=>c.callId===currentRefund.callId);
-  const trial=currentRefund && window.buildRefundPlan(data,currentRefund,data.clock||'2026-11-17 10:00');
-  const difference=currentRefund?.differenceId && window.correctionRefundRows(data).find(r=>r.key===currentRefund.differenceId);
-  const reversalReview=modal.kind==='approve-reversal';
-  const reversalPlan=reversalReview && window.buildReversalPlan(data,modal.item,data.clock||'2026-11-17 10:00');
   const [uploadCount,setUploadCount]=useState(0);
-  const needsCorrection=modal.kind==='reply-dispute' && values.nextStep==='correction';
   const revising=modal.kind==='revise-statement';
   const correction = revising ? window.draftRevision(modal.item,data,values.amounts,values.reason,modal.simTime) : modal.kind==='create-correction' && window.prepareFeeCorrection(modal.item,data,values.amounts);
   const base=correction?.base || modal.item;
@@ -385,7 +332,7 @@ function FormModal({ modal, data, preview, signatureFor, onClose, onSubmit, onWo
   const changed = publishing && source && source.reviewedSignature !== signature;
   const selectedAccount=data.accounts.find(a=>a.merchantId===values.merchantId);
   const extensionForm=modal.kind==='credit-request' && action==='延停';
-  const visibleFields = modal.kind !== 'credit-request' ? definition.fields.filter(f=>!needsCorrection || !['reply','proof'].includes(f.name)) : extensionForm ? [
+  const visibleFields = modal.kind !== 'credit-request' ? definition.fields : extensionForm ? [
     {name:'merchantId',label:'企业名称',type:'select',options:requestMerchantOpts.filter(o=>modal.eligibleIds.includes(o.value)),disabled:!!modal.initial?.merchantId,required:true},
     {name:'type',label:'申请事项',type:'system'},
     {name:'billId',label:'关联逾期账单',type:'select',options:modal.extensionBills(data.receivables,values.merchantId,modal.simTime).map(b=>({value:b.id,label:`${b.id} · ${b.period}`})),disabled:!selectedAccount,required:true},
@@ -432,8 +379,6 @@ function FormModal({ modal, data, preview, signatureFor, onClose, onSubmit, onWo
     e.preventDefault();
     if (modal.kind === 'credit-request' && !extensionForm && P.monetary(action) && !(Number(values.amount)>0)) { setError('申请金额必须大于 0。'); return; }
     if (modal.kind === "credit-request" && values.type === "授信开通" && (!values.verificationEvidence?.length || !values.contractAgreement?.length)) { setError("请上传企业及经办核验依据、合同 / 协议文件。"); return; }
-    if (modal.kind === "refund-request" && (Number(values.amount) <= 0 || Number(values.amount) > Number(modal.remaining || 0))) { setError("退款金额必须大于 0 且不能超过剩余可退金额。"); return; }
-    if (modal.kind === "reversal-request" && values.reversalType === "distribution_error" && (!values.targetMerchantId || values.targetMerchantId === (modal.item?.currentMerchantId||modal.item?.merchantId))) { setError("分配错误冲正必须选择与当前归属不同的正确商户。"); return; }
     if (modal.kind === "confirm-statement" && !values.ack) { setError("请先勾选确认声明。"); return; }
     setError("");
     onSubmit(modal,values);
@@ -450,9 +395,6 @@ function FormModal({ modal, data, preview, signatureFor, onClose, onSubmit, onWo
   return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}><form className="modal" onSubmit={submit}>
     <div className="modal-head"><div><div className="modal-title">{modal.initialRequest?'修改后重新提交':modal.adjustmentSource?`${action}调整申请`:definition.title}</div><div className="modal-desc">{modal.initialRequest?`原单 ${modal.initialRequest.id} · 驳回原因：${modal.initialRequest.rejectionReason||'历史记录未留存原因'}`:modal.adjustmentSource?`源申请 ${modal.adjustmentSource.id} · ${definition.desc}`:definition.desc}</div></div><button className="icon-button" type="button" onClick={onClose} aria-label="关闭"><Icon name="close" size={14} /></button></div>
      <div className="modal-body">{preview && <CreditInvoicePreview preview={preview}/>}
-       {call&&<div className="notice-card"><div><b>{call.merchant} · {call.callId}</b><p>{call.model} · {call.completedAt} · 原现金 {money(call.cashPaid)} / 原信用 {money(call.creditPaid)} · 累计已退 {money(call.refundedTotal||0)}</p>{difference&&<p>{difference.statement.id} · 费用调减 {money(difference.reduction)} · 更正已减欠 {money(difference.reducedDebt)}</p>}{refundReview&&<p>{modal.item.requester} · {modal.item.source||'原消费'} · {modal.item.reason} · 凭证：{modal.item.evidence}</p>}{trial.plan?<p>本次申请 {money(currentRefund.requestedAmount)}：拟减欠 {money(trial.plan.unpaidCreditRefund)}，拟退现金余额 {money(trial.plan.cashReturned)}。预计后续抵欠 {money(trial.plan.cashReturned-trial.plan.cashRetained)}，留存现金 {money(trial.plan.cashRetained)}。</p>:<p>{trial.error}</p>}</div></div>}
-       {reversalReview&&<div className="notice-card"><div><b>{modal.item.receiptId} · {modal.item.type==='receipt_error'?'撤销错误入账':'保留真实到账，纠正分配'}</b><p>{modal.item.reason} · 凭证：{modal.item.evidence}</p>{reversalPlan.error?<p>{reversalPlan.error}</p>:[modal.item.sourceMerchantId,modal.item.targetMerchantId].filter(Boolean).map(id=>{const before=ReceiptPolicy.merchants(data).find(a=>a.merchantId===id),after=ReceiptPolicy.merchants({...data,...reversalPlan}).find(a=>a.merchantId===id);return before&&after&&<p key={id}>{before.merchant}：现金 {money(before.cash)} → {money(after.cash)}；信用占用 {money(before.used)} → {money(after.used)}</p>;})}</div></div>}
-       {modal.kind==='reply-dispute' && <p className="notice-card">{modal.item.statementId} · {modal.item.description}{modal.item.correctionId && `　更正后：${modal.item.correctionId}`}</p>}
        {changed && <div className="warning-box"><b>审核依据已变化或缺少审核快照，需要重新复核。</b><p>已审应付：{source.reviewedPayable == null ? '未记录' : money(source.reviewedPayable)} · 当前应付：{money(preview?.amount)}</p></div>}
        {revising && modal.item.returnReason&&<p className="warning-box">{modal.item.problem} · 退回原因：{modal.item.returnReason}</p>}
        <div className="form-grid">{visibleFields.map(f => <label key={f.name} className={`form-field ${f.full ? "full" : ""}`}><span className="form-label">{f.label}{f.required && <span className="required">*</span>}</span>{field(f)}{f.help && <span className="form-help">{f.help}</span>}</label>)} </div>{error && <div className="warning-box" style={{ marginTop: 13 }}>{error}</div>}</div>
@@ -461,7 +403,7 @@ function FormModal({ modal, data, preview, signatureFor, onClose, onSubmit, onWo
        const current=base.details.filter(row=>row.sourceIndex===i).reduce((sum,row)=>sum+Number(row.amount),Number(d.amount));
        return <tr key={i}><td>{d.settlement}</td><td>{d.model}<span className="table-sub">{d.service} · {d.version}</span></td><td>{money(current)}</td><td><input className="form-control" type="number" step="0.01" placeholder="0.00" aria-label={`${d.settlement}差额：${d.model}（第 ${i+1} 行）`} value={values.amounts[i]??''} onChange={e=>setValues({...values,amounts:{...values.amounts,[i]:e.target.value}})}/></td></tr>;
      })}</tbody></table></div><CorrectionImpact impact={correction.impact} version={Number(modal.item.version)+(revising?0:1)}/></div>}
-     <div className="modal-foot"><Button onClick={onClose}>取消</Button>{publishing && (source.replacesId && source.submitter ? <Button onClick={()=>onWorkflow('return-statement',source)}>退回修改</Button> : <Button onClick={()=>onWorkflow('revise-statement',source)}>修订账单</Button>)}<Button type="submit" disabled={uploadCount>0 || Boolean(correction && ((!revising&&!correction.entries.length) || correction.impact.issue)) || (preview && !preview.ready) || changed} kind="btn-primary">{needsCorrection?'发起或关联更正':definition.submit}</Button></div>
+     <div className="modal-foot"><Button onClick={onClose}>取消</Button>{publishing && (source.replacesId && source.submitter ? <Button onClick={()=>onWorkflow('return-statement',source)}>退回修改</Button> : <Button onClick={()=>onWorkflow('revise-statement',source)}>修订账单</Button>)}<Button type="submit" disabled={uploadCount>0 || Boolean(correction && ((!revising&&!correction.entries.length) || correction.impact.issue)) || (preview && !preview.ready) || changed} kind="btn-primary">{definition.submit}</Button></div>
   </form></div>;
 }
 
