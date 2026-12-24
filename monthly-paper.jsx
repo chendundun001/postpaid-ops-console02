@@ -5,9 +5,8 @@ function MonthlyPaper({statement, mode, setMode, status, onExport}) {
   const lines = s.details || [];
   const customer = s.legalName || s.merchant;
   const id = s.rootId || s.id;
-  const version = `V${s.version}`;
   const payment = s.prepaid && s.postpaid ? '现金＋信用' : s.postpaid ? '信用' : '现金';
-  const metadata = [['客户单位', customer], ['对账单号', id], ['服务账期', s.period], ['支付构成', payment], ['账单版本', version], ['发布日期', s.publishedAt || '未发布']];
+  const metadata = [['客户单位', customer], ['对账单号', id], ['服务账期', s.period], ['支付构成', payment], ['出账时间', s.publishedAt || '—']];
   const summary = [];
   const totals = [];
   let assignedAdjustment = 0;
@@ -22,13 +21,13 @@ function MonthlyPaper({statement, mode, setMode, status, onExport}) {
     const quantity = [...quantities].map(([unit,n])=>`${n.toLocaleString('zh-CN',{maximumFractionDigits:8})} ${unit}`).join('；') || '—';
     const adj = Number(adjustment ?? group.filter(l=>l.service === '费用调整').reduce((n,l)=>n+Number(l.amount),0));
     assignedAdjustment += adj;
-    summary.push([`${method}消费`,s.period,quantity,Number(base || 0)], [`${method}费用调整`,s.period,adj ? s.correctionReason || '费用调整' : '无调整',adj]);
+    summary.push([`${method}消费`,s.period,quantity,Number(base || 0)], [`${method}费用调整`,s.period,adj ? '费用调整' : '无调整',adj]);
     const subtotal = [`${method}对账小计（含调整）`, Number(base || 0) + adj];
     totals.push(subtotal);
     summary.push([subtotal[0],'','',subtotal[1]]);
   }
   const unassigned = Math.round((Number(s.adjustment || 0) - assignedAdjustment)*100)/100;
-  if (unassigned) { summary.push(['其他费用调整',s.period,s.correctionReason || '未分配支付方式',unassigned]); totals.push(['其他费用调整',unassigned]); }
+  if (unassigned) { summary.push(['其他费用调整',s.period,'未分配支付方式',unassigned]); totals.push(['其他费用调整',unassigned]); }
   const totalLabel = '本期对账合计（非待付款金额）';
   summary.push([totalLabel,'','',s.amount]);
   const detail = lines.map(l=>[l.model,l.service,l.version,l.settlement,l.input,l.cached,l.output,l.unit,l.price,Number(l.amount)]);
@@ -50,12 +49,12 @@ function MonthlyPaper({statement, mode, setMode, status, onExport}) {
       });
       XLSX.utils.book_append_sheet(workbook,sheet,name);
     }
-    const filename = `${id}-${version}-月度对账单.xlsx`;
+    const filename = `${id}-月度对账单.xlsx`;
     XLSX.writeFile(workbook,filename,{compression:true});
     onExport(filename);
   };
   const paper = <article className={`monthly-paper ${mode==='明细'?'itemized':''}`} aria-label={`月度对账${mode}样张`}>
-    <div className="paper-caption">演示样张 · 非正式账单 · {status} · {version}</div>
+    <div className="paper-caption">演示样张 · 非正式账单 · {status}</div>
     <h2>月度对账{mode === '汇总' ? '单' : '明细'}</h2>
     <dl className="paper-meta">{metadata.map(([key,value])=><div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
     <table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((row,i)=>{

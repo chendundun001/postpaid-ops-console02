@@ -104,7 +104,7 @@ function CustomerManagement({ data, individual = false, money, effectiveLimit, c
     {tab==="消费明细"&&<Panel title="消费明细" subtitle="按实际用量与生效价格结算；模拟消费只生成分配预览，不写入余额或信用账款。" icon="pulse" flush><div className="drawer-actions"><Button kind="btn-primary" icon="pulse" onClick={()=>{setConsumeOpen(open=>!open);setConsumePreview(null);}}>模拟消费并查看资金分配</Button><Button icon="download" onClick={()=>exportCsv(`${selected.id}-usage.csv`,[["请求 / 模型","成员 / API Key","请求时间","输入 / 输出 Token","现金 / 赠送 / 信用","客户金额","最终结果 / 结算","价格 / 策略版本","关联账款"],...calls.map(call=>[`${call.id} · ${call.model}`,`${call.member} · ${call.key}`,call.at,call.tokens,`${money(call.cash||0)} / ${money(call.gift||0)} / ${money(call.credit||0)}`,call.amount,`${call.result} / ${call.settle}`,call.price,call.bill||"—"])])}>导出明细</Button></div>{consumeOpen&&<div className="simulation-panel"><div className="simulation-form"><label>模拟消费金额（CNY）<input className="field" type="number" min="0.01" step="0.01" value={consumeAmount} onChange={event=>{setConsumeAmount(event.target.value);setConsumePreview(null);}}/></label><Button kind="btn-primary" onClick={runConsumePreview}>校验并预览分配</Button></div>{consumePreview&&<div className={`simulation-result ${consumePreview.blocked?"blocked":"passed"}`}><strong>{consumePreview.reason}</strong><div className="simulation-split"><span>现金支付<b>{money(consumePreview.cash)}</b></span><span>赠送余额<b>{money(consumePreview.gift)}</b></span><span>信用补足<b>{money(consumePreview.credit)}</b></span><span>可用合计<b>{money(consumePreview.availableTotal)}</b></span></div><small>此预览不会调用模型、扣减余额、增加授信占用或生成账款。实际消费必须由计费结算流程写入。</small></div>}</div>}<div className="table-wrap"><table><thead><tr><th>请求 / 模型</th><th>成员 / API Key</th><th>请求时间</th><th>输入 / 输出 Token</th><th>现金 / 赠送 / 信用</th><th>客户金额</th><th>最终结果 / 结算</th><th>价格 / 策略版本</th><th>关联账款</th></tr></thead><tbody>{calls.map(call=><tr key={call.id}><td className="mono">{call.id}<span className="table-sub">{call.model}</span></td><td>{call.member}<span className="table-sub mono">{call.key}</span></td><td>{call.at}</td><td>{call.tokens}</td><td className="amount">{money(call.cash||0)} / {money(call.gift||0)} / {money(call.credit||0)}</td><td className="amount strong">{money(call.amount)}</td><td>{call.result}<span className="table-sub">{call.settle}</span></td><td>{call.price}</td><td className="mono">{call.bill||"—"}</td></tr>)}</tbody></table>{!calls.length&&<Empty title="暂无消费明细" hint="未提供该客户的逐笔调用数据。"/>}</div></Panel>}
     {tab==="模型权益（只读）"&&<Panel title="模型权益（只读）" subtitle="已生效客户模型策略；官网展示不等于 API 可调用，当前项目未提供的策略字段明确显示为未提供。" icon="pulse" flush><div className="table-wrap"><table><thead><tr><th>平台模型</th><th>API / 官网</th><th>最终授权</th><th>RPM / TPM</th><th>输入 / 输出 CNY/百万</th><th>生效版本</th><th>配置入口</th></tr></thead><tbody>{modelRows.map(row=><tr key={row.name}><td><strong>{row.name}</strong></td><td><Badge tone={row.api==="未提供"?"neutral":"good"}>{row.api}</Badge><span className="table-sub">{row.api==="未提供"?"未找到逐笔调用记录":"当前数据可证明已被调用"}</span></td><td><Badge tone="neutral">{row.authorization}</Badge></td><td>{row.rpmTpm}</td><td>{row.price}</td><td>{row.version}</td><td>只读</td></tr>)}</tbody></table>{!modelRows.length&&<Empty title="暂无模型权益记录" hint="没有客户级模型使用或授权快照，未推测展示权益。"/>}</div></Panel>}
     {tab==="授信管理"&&<>{selected.account?<><div className="grid grid-3"><Metric label="授信状态" value={selected.account.status} foot="沿用授信台账状态" icon="credit"/><Metric label="当前有效额度" value={money(effectiveLimit(selected.account))} foot="基础额度及有效临时额度" icon="ledger"/><Metric label="可用信用" value={money(creditRemaining(selected.account))} foot={`已占用 ${money(selected.account.used)} · 预占 ${money(selected.account.reserved)}`} icon="lock"/></div><div className="section-gap"><Button onClick={()=>{setSelected(null);openAccount(selected.account);}}>打开授信台账详情</Button></div></>:<Empty title="该企业尚无授信账户" hint="如需申请授信，请使用企业客户列表中的授信流程。"/>}</>}
-    {tab==="信用账款"&&<Panel title="信用账款" subtitle="展示该企业名下全部正式账款及尚未生成正式应收的补充账款；状态沿用当前账务数据。" icon="ledger" flush><div className="table-wrap"><table><thead><tr><th>消费账期 / 账款编号</th><th>月度对账单</th><th>信用消费金额</th><th>已偿还金额</th><th>剩余待还金额</th><th>付款截止时间</th><th>状态</th><th>来源</th></tr></thead><tbody>{bills.map(bill=><tr key={bill.id}><td>{bill.period}<span className="table-sub mono">{bill.id}</span></td><td className="mono">{bill.statementId||bill.relatedStatement||"—"}</td><td className="amount">{money(bill.amount)}</td><td className="amount">{money(bill.paid)}</td><td className="amount strong">{money(Math.max(0,Number(bill.amount||0)-Number(bill.paid||0)))}</td><td>{bill.dueAt||"待发布"}</td><td>{bill.status}</td><td>{bill.source}</td></tr>)}</tbody></table>{!bills.length&&<Empty title="暂无信用账款"/>}</div>{statements.length>0&&<div className="form-help">关联月度对账单：{statements.map(statement=>`${statement.period} · ${statement.id} · ${statement.status}`).join("；")}</div>}</Panel>}
+    {tab==="信用账款"&&<Panel title="信用账款" subtitle="展示该企业名下全部账款记录；对账单出账时自动生成，状态沿用当前账务数据。" icon="ledger" flush><div className="table-wrap"><table><thead><tr><th>消费账期 / 账款编号</th><th>月度对账单</th><th>信用消费金额</th><th>已偿还金额</th><th>剩余待还金额</th><th>付款截止时间</th><th>状态</th><th>来源</th></tr></thead><tbody>{bills.map(bill=><tr key={bill.id}><td>{bill.period}<span className="table-sub mono">{bill.id}</span></td><td className="mono">{bill.statementId||bill.relatedStatement||"—"}</td><td className="amount">{money(bill.amount)}</td><td className="amount">{money(bill.paid)}</td><td className="amount strong">{money(Math.max(0,Number(bill.amount||0)-Number(bill.paid||0)))}</td><td>{bill.dueAt||"待发布"}</td><td>{bill.status}</td><td>{bill.source}</td></tr>)}</tbody></table>{!bills.length&&<Empty title="暂无信用账款"/>}</div>{statements.length>0&&<div className="form-help">关联月度对账单：{statements.map(statement=>`${statement.period} · ${statement.id} · ${statement.status}`).join("；")}</div>}</Panel>}
   </div></section></div>;
   return <><div className="page-head"><div><div className="page-eyebrow">CUSTOMER / {individual?"INDIVIDUAL":"ENTERPRISE"}</div><h1 className="page-title">{individual?"个人客户":"企业客户"}</h1><p className="page-description">{individual?"个人账户、资金、消费及模型使用记录。":"企业资料、资金、授信与账款状态分开展示。"}</p></div><div className="head-actions"><Button icon="download" onClick={exportRows}>导出名单</Button></div></div>
     <div className="grid grid-4" style={{marginBottom:14}}><Metric label={individual?"个人客户":"企业客户"} value={`${people.length}`} foot="演示客户档案总数" icon={individual?"user":"building"}/><Metric label="正常服务中" value={`${people.filter(customer=>customer.status!=="禁用"&&available(customer)!=="欠费").length}`} foot="启用且余额高于零" icon="check"/><Metric label="资金预警 / 欠费" value={`${people.filter(customer=>available(customer)==="预警").length} / ${people.filter(customer=>available(customer)==="欠费").length}`} foot="按客户预警阈值计算" icon="alert" tone="attention"/><Metric label="累计消费" value={money(people.reduce((sum,customer)=>sum+Number(customer.consume||0),0))} foot="列表客户累计消费字段" icon="wallet"/></div>
@@ -147,14 +147,10 @@ function DashboardPage({ data, role, actor, can, simTime, statementBillingAt, op
       .filter(item => (item.rootId || item.id) === rootId)
       .map(item => Number(item.version || 0)));
   });
-  const waitingStatement = latestStatements.filter(s => statementBillingAt(s.period) <= simTime && ["待财务核对", "待发布", "待确认", "异议处理中"].includes(s.status)).length;
+  const waitingStatement = latestStatements.filter(s => statementBillingAt(s.period) <= simTime).length;
   const tasks = [
     ...(can("finance") ? data.receipts.filter(r => r.status === "待核验").slice(0, 2).map(r => ({ title: `待核验到账 · ${r.merchant}`, meta: `${r.id}　${money(r.amount)}　有效到账 ${r.receivedAt}`, page: "receipts", tone: "warn" })) : []),
     ...(can("approve") ? data.requests.filter(r => r.stage === "approval").slice(0, 1).map(r => ({ title: `申请待授权审批 · ${r.merchant}`, meta: `${r.id}　${r.type}　提交人 ${r.applicant}`, page: "approvals", tone: "info" })) : []),
-    ...(can("statement") ? data.creditBills.filter(b => b.type !== "自然月账款" && b.status === "待财务核对").slice(0, 1).map(b => ({ title: `信用账款待财务核对 · ${b.merchant}`, meta: `${b.id}　${b.period}　${b.type} ${money(b.amount)}`, page: "receivables", bill: b, tone: "warn" })) : []),
-    ...(can("statement") ? data.creditBills.filter(b => b.type !== "自然月账款" && b.status === "审核通过待发布").slice(0, 1).map(b => ({ title: `信用账款待正式发布 · ${b.merchant}`, meta: `${b.id}　${b.period}　${money(b.amount)}`, page: "receivables", bill: b, tone: "info" })) : []),
-    ...(can("statement") ? latestStatements.filter(s => statementBillingAt(s.period) <= simTime && s.status === "待财务核对").slice(0, 1).map(s => ({ title: `月度对账单待财务核对 · ${s.merchant}`, meta: `${s.period}　V${s.version}　${money(s.amount)}`, page: "statements", tone: "warn" })) : []),
-    ...(can("statement") ? latestStatements.filter(s => s.status === "待发布").slice(0, 1).map(s => ({ title: `月度对账单待发布 · ${s.merchant}`, meta: `${s.period}　V${s.version}　${money(s.amount)}`, page: "statements", tone: "info" })) : []),
     ...(can("exception-finance") || can("exception-tech") ? data.exceptions.filter(x => x.status !== "已关闭" && (role !== "tech" || x.ownerRole === "tech")).slice(0, 2).map(x => ({ title: `${x.type} · ${x.merchant}`, meta: `${x.id}　负责人 ${x.owner}　处理时限 ${x.dueAt}`, page: "exceptions", tone: x.severity === "高" ? "warn" : "info" })) : [])
   ].slice(0, 5);
   return <>
@@ -175,39 +171,7 @@ function eventMerchantName(merchantId, data) {
   return data.accounts.find(account=>account.merchantId===merchantId)?.merchant || data.prospects?.find(prospect=>prospect.merchantId===merchantId)?.name || data.individuals?.find(person=>person.id===merchantId)?.name || merchantId;
 }
 
-function CreditInvoicePreview({preview}) {
-  if (preview.impact) return <CorrectionImpact impact={preview.impact} version={preview.statementVersion}/>;
-  return <window.Panel title="自然月信用账款预览" subtitle={`${preview.merchantId} · ${preview.statementId}`} icon="ledger">
-    <div className="detail-list">
-      <span>信用（含调整）</span><strong>{window.money(preview.creditGross)}</strong>
-      <span>出账前已抵欠</span><strong>{window.money(preview.prebillOffset)}</strong>
-      <span>本次信用应付</span><strong>{window.money(preview.amount)}</strong>
-      <span>付款截止（北京时间）</span><strong>{preview.amount > 0 ? preview.dueAt || '待配置' : '不适用'}</strong>
-    </div>
-    <div className="check-list">{preview.checks.map(check=><div className="check-row" key={check.label}><strong>{check.passed?'通过':'阻断'}</strong><span>{check.label} · {check.detail}</span></div>)}</div>
-  </window.Panel>;
-}
-window.CreditInvoicePreview = CreditInvoicePreview;
-
-function CorrectionImpact({impact, version}) {
-  const {money} = window;
-  const groups = [
-    { title:'月度对账单', subject:'本期费用', rows:[['现金费用',impact.cash,impact.newCash],['信用费用',impact.gross,impact.newGross],['本期对账合计',impact.total,impact.newTotal]] },
-    { title:'信用账款', subject:'应付与还款', rows:[['出账前抵欠',impact.offset,impact.offset],['信用净应付',impact.net,impact.newNet],['出账后已还',impact.paid,impact.paid],['剩余待还',impact.remaining,impact.newRemaining]] }
-  ];
-  return <section className="section-gap correction-impact"><h3>更正金额对比</h3>
-    {groups.map(({title,subject,rows})=><div className="table-wrap" key={title}><table>
-      <caption>{title}<span>{subject}</span></caption>
-      <thead><tr>{['项目',impact.firstIssue?'上次送审':'生效版',impact.firstIssue?'本次送审':'拟发布版','差额（元）'].map(h=><th scope="col" key={h}>{h}</th>)}</tr></thead>
-      <tbody>{rows.map(([label,before,after])=>{
-        const delta = Math.round((after-before)*100)/100;
-        return <tr key={label}><th scope="row">{label}</th><td>{money(before)}</td><td>{money(after)}</td><td>{delta<0?'−':delta>0?'+':''}{money(Math.abs(delta))}</td></tr>;
-      })}</tbody>
-    </table></div>)}
-    <p>{impact.firstIssue ? `V1 首发预计应付 ${money(impact.newNet)}，正式发布前不产生应收` : `对账单 V${version} 发布后：${impact.nextVersion!==impact.version ? `信用账款${impact.version ? `从 V${impact.version} 更新至` : '生成'} V${impact.nextVersion}` : impact.version ? `信用应收不变，保留 V${impact.version}` : '不产生信用应收'}`}。{impact.dueAt && `付款截止：${impact.dueAt}。`}</p>{impact.excess>0&&<p>待财务处理的多付款：{money(impact.excess)}</p>}{impact.issue&&<p className="warning-box">{impact.issue}</p>}</section>;
-}
-
-function FormModal({ modal, data, preview, signatureFor, onClose, onSubmit, onWorkflow }) {
+function FormModal({ modal, data, onClose, onSubmit }) {
   const { useMemo, useState } = React;
   const { Icon, Button, money, nowInput } = window;
   const P=window.CreditPolicy, action=modal.action||'授信开通';
@@ -233,33 +197,12 @@ function FormModal({ modal, data, preview, signatureFor, onClose, onSubmit, onWo
   ];
   const definitions = {
     'authorize-extension':{title:'核定延停条件',desc:modal.item?.selectedBillId,fields:[{name:'amount',label:'总风险上限（CNY）',type:'number',min:0.01,step:'0.01',required:true},{name:'creditCap',label:'信用新增上限（CNY）',type:'number',min:0.01,step:'0.01',required:true},{name:'scope',label:'适用服务范围',required:true}],submit:'批准延停'},
-    'return-statement':{title:'退回修改',desc:`退回至本轮提交人：${modal.submitterLabel || ''}`,fields:[{name:'problem',label:'问题明细',required:true,full:true},{name:'reason',label:'退回原因',type:'textarea',required:true,full:true}],submit:'确认退回'},
-    'revise-statement':{title:modal.item?.status==='已退回待修改'?'修改并重新提交':'修订账单',fields:[{name:'reason',label:'修订说明或补充依据',type:'textarea',required:true,full:true}],submit:'提交复核'},
-    'cancel-correction':{title:'撤销本次更正',desc:'原已发布版本及信用账款继续有效。',fields:[{name:'reason',label:'撤销原因',type:'textarea',required:true,full:true}],submit:'确认撤销'},
     'reject-credit':{title:'驳回授信申请',desc:`${modal.item?.id||''} · ${modal.item?.merchant||''}`,fields:[{name:'approvalNote',label:'驳回原因',type:'textarea',required:true,full:true}],submit:'确认驳回'},
     "credit-request": { title: action==='授信开通'?'新建授信申请':`${P.label(action)}申请`, desc: "商务提交后进入授权审批，批准并到达生效时间后执行。", fields: requestFields, submit: "提交授权审批" },
     'receipt-register':{title:'商务充值申请',fields:[{name:'merchantId',label:'归属企业',type:'select',options:fundOpts,required:true},{name:'payer',label:'付款方',required:true},{name:'collectionAccount',label:'收款账户',required:true},{name:'bankRef',label:'银行流水号 / 资金凭证编号',required:true},{name:'amount',label:'金额（CNY）',type:'number',min:0.01,step:'0.01',required:true},{name:'receivedAt',label:'到账时间',type:'datetime-local',required:true},{name:'proof',label:'凭证',type:'file',required:true,accept:'.jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx',multiple:true,full:true,help:'支持 JPG、PNG、WebP、PDF、Word 和 Excel，可混合多选，单个文件不超过 5 MB。'},{name:'memo',label:'备注',type:'textarea'}],submit:'提交登记'},
     'receipt-reject':{title:'驳回到账登记',fields:[{name:'reason',label:'差异及驳回原因',type:'textarea',required:true}],submit:'驳回，不入账'},
     'receipt-confirm':{title:'独立财务核验',desc:`${modal.item?.merchant} · ${modal.item?.bankRef}`,fields:[{name:'summary',label:'登记信息（只读）',type:'system',full:true},{name:'proofLinks',label:'登记凭证',type:'receipt-proof',full:true},...['金额及币种与银行记录一致','付款方与商户归属已核实','收款账户正确','到账时间及流水凭证相符'].map((text,i)=>({name:`checked${i}`,label:'核验结果',text,type:'checkbox',required:true})),{name:'checkNote',label:'核验备注',type:'textarea'}],submit:'确认入账'},
-     "publish-statement": { title: "发布月度对账单", desc: "发布后生成不可覆盖的企业可见版本；信用账款付款状态仍由信用账款模块管理。", fields: [
-       { name: "publishNote", label: "发布说明", type: "textarea", full: true, required: true, placeholder: "主体、周期、消费完整性、价格、折扣及调整均已核对。" }
-     ], submit: "发布当前版本" },
-       "review-statement": { title: "月结审核", desc: "消费明细与信用应付核对", fields: [
-        { name: "reviewNote", label: "财务核对意见", type: "textarea", full: true, required: true }
-     ], submit: "审核通过" },
-     "review-credit-bill": { title: "审核信用账款", desc: "核对消费、价格快照、出账前抵欠、企业主体和付款截止规则。核对通过仅进入待发布，不会产生正式付款义务。", fields: [
-        { name: "reviewNote", label: "财务核对意见", type: "textarea", full: true, required: true }
-    ], submit: "提交核对结论" },
-    "publish-credit-bill": { title: "发布正式信用账款", desc: "发布后形成企业付款义务并创建独立账款版本。补充账款截止时间取原截止与实际发布日期后第 12 个自然日的较晚者。", fields: [
-      { name: "publishNote", label: "正式发布记录", type: "textarea", full: true, required: true }
-    ], submit: "发布正式账款" },
-    "confirm-statement": { title: "确认本期对账单", desc: "确认表示认可当前版本费用，不代表付款或授信恢复。请核对单号、版本及金额。", fields: [
-      { name: "ack", label: "确认声明", type: "checkbox", full: true, required: true, text: "我已核对当前版本的汇总和明细；确认不会重复扣款，也不代表已经付款。" }
-    ], submit: "确认此版本" },
-    "create-correction": { title: "创建月度对账单与信用账款更正版", desc: "基于当前已发布版本创建新草稿。原版本与还款流水保留；更正发布后按差额生成信用账款新版本，不覆盖原账款。", fields: [
-      { name: "reason", label: "更正原因与依据", type: "textarea", full: true, required: true },
-    ], submit: "创建更正草稿" },
-    "set-time": { title: "调整模拟时间", desc: "仅改变本地演示中的时间，用于核对付款截止、逾期及额度有效期；不会修改真实时间。", fields: [
+     "set-time": { title: "调整模拟时间", desc: "仅改变本地演示中的时间，用于核对付款截止、逾期及额度有效期；不会修改真实时间。", fields: [
       { name: "simTime", label: "模拟时间（北京时间）", type: "datetime-local", required: true }
     ], submit: "应用模拟时间" },
     'report-exception':{title:'登记异常',desc:'登记后由当前责任人跟进，原业务记录和金额保持不变。',fields:[
@@ -312,24 +255,11 @@ function FormModal({ modal, data, preview, signatureFor, onClose, onSubmit, onWo
       values.receivedAt = nowInput(modal.item?.receivedAt || "2026-11-16 15:08");
     }
     if (modal.kind === "set-time") values.simTime = nowInput(modal.simTime || "2026-11-17 10:00");
-     if (modal.kind === "publish-statement") values.publishNote = "已核对主体、周期、消费完整性、实际价格、客户折扣与调整；汇总、明细及导出数据一致。";
-      if (modal.kind === "review-statement") values.reviewNote = `已核对 ${modal.item?.period || "本期"} 主体、消费明细、价格快照及费用调整；汇总与明细一致。`;
-     if (modal.kind === "review-credit-bill") { values.reviewResult = "pass"; values.reviewNote = `已核对 ${modal.item?.period || "本期"} 消费明细、价格快照、抵欠记录、商户主体与付款规则；补充账款不覆盖原账款。`; }
-    if (modal.kind === "publish-credit-bill") values.publishNote = `财务核对通过，正式发布 ${modal.item?.type || "信用账款"}；保留原消费账期及关联记录。`;
-    if (modal.kind === 'create-correction') values.amounts = {};
     if (modal.kind === "resolve-exception") values.result = "已关闭";
     return values;
   }, [modal.kind, modal.id, modal.item?.id, modal.initialRequest?.id, modal.adjustmentSource?.id]);
   const [values, setValues] = useState(initial);
   const [uploadCount,setUploadCount]=useState(0);
-  const revising=modal.kind==='revise-statement';
-  const correction = revising ? window.draftRevision(modal.item,data,values.amounts,values.reason,modal.simTime) : modal.kind==='create-correction' && window.prepareFeeCorrection(modal.item,data,values.amounts);
-  const base=correction?.base || modal.item;
-  const reviewing = modal.kind === "review-statement";
-  const publishing = modal.kind === "publish-statement";
-  const source = (reviewing || publishing) && data.statements.find(s=>s.id === modal.item.id);
-  const signature = source && signatureFor(source, preview);
-  const changed = publishing && source && source.reviewedSignature !== signature;
   const selectedAccount=data.accounts.find(a=>a.merchantId===values.merchantId);
   const extensionForm=modal.kind==='credit-request' && action==='延停';
   const visibleFields = modal.kind !== 'credit-request' ? definition.fields : extensionForm ? [
@@ -379,31 +309,14 @@ function FormModal({ modal, data, preview, signatureFor, onClose, onSubmit, onWo
     e.preventDefault();
     if (modal.kind === 'credit-request' && !extensionForm && P.monetary(action) && !(Number(values.amount)>0)) { setError('申请金额必须大于 0。'); return; }
     if (modal.kind === "credit-request" && values.type === "授信开通" && (!values.verificationEvidence?.length || !values.contractAgreement?.length)) { setError("请上传企业及经办核验依据、合同 / 协议文件。"); return; }
-    if (modal.kind === "confirm-statement" && !values.ack) { setError("请先勾选确认声明。"); return; }
     setError("");
     onSubmit(modal,values);
   };
-  if (reviewing) return <window.Panel title="月结审核" icon="approval"><form onSubmit={submit}>
-    {preview?.impact && <CreditInvoicePreview preview={preview}/>}
-    {source.returnReason && <p className="warning-box">上次退回原因：{source.returnReason}</p>}
-    <label className="form-field"><span className="form-label">财务核对意见 *</span>
-      <textarea className="form-control" required value={values.reviewNote} onChange={e=>setValues({...values,reviewNote:e.target.value})}/>
-    </label>{error && <div className="warning-box">{error}</div>}
-    {modal.selfReview&&<p className="warning-box">本轮金额由当前人员修订，须由另一名财务审核。</p>}
-    <div className="modal-foot">{source.replacesId && source.submitter && <Button onClick={()=>onWorkflow('return-statement',source)}>退回修改</Button>}<Button onClick={()=>onWorkflow('revise-statement',source)}>修订账单</Button><Button type="submit" kind="btn-primary" disabled={modal.selfReview || !source.checksComplete || preview?.ready === false}>审核通过</Button></div>
-  </form></window.Panel>;
   return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}><form className="modal" onSubmit={submit}>
     <div className="modal-head"><div><div className="modal-title">{modal.initialRequest?'修改后重新提交':modal.adjustmentSource?`${action}调整申请`:definition.title}</div><div className="modal-desc">{modal.initialRequest?`原单 ${modal.initialRequest.id} · 驳回原因：${modal.initialRequest.rejectionReason||'历史记录未留存原因'}`:modal.adjustmentSource?`源申请 ${modal.adjustmentSource.id} · ${definition.desc}`:definition.desc}</div></div><button className="icon-button" type="button" onClick={onClose} aria-label="关闭"><Icon name="close" size={14} /></button></div>
-     <div className="modal-body">{preview && <CreditInvoicePreview preview={preview}/>}
-       {changed && <div className="warning-box"><b>审核依据已变化或缺少审核快照，需要重新复核。</b><p>已审应付：{source.reviewedPayable == null ? '未记录' : money(source.reviewedPayable)} · 当前应付：{money(preview?.amount)}</p></div>}
-       {revising && modal.item.returnReason&&<p className="warning-box">{modal.item.problem} · 退回原因：{modal.item.returnReason}</p>}
+     <div className="modal-body">
        <div className="form-grid">{visibleFields.map(f => <label key={f.name} className={`form-field ${f.full ? "full" : ""}`}><span className="form-label">{f.label}{f.required && <span className="required">*</span>}</span>{field(f)}{f.help && <span className="form-help">{f.help}</span>}</label>)} </div>{error && <div className="warning-box" style={{ marginTop: 13 }}>{error}</div>}</div>
-     {correction&&<div className="correction-preview"><h3>费用调整明细</h3><div className="table-wrap"><table><thead><tr><th>支付方式</th><th>消费明细</th><th>基准金额</th><th>拟调整差额（元）</th></tr></thead><tbody>{base.details.map((d,i)=>{
-       if (d.sourceIndex!=null || !['现金','信用'].includes(d.settlement)) return null;
-       const current=base.details.filter(row=>row.sourceIndex===i).reduce((sum,row)=>sum+Number(row.amount),Number(d.amount));
-       return <tr key={i}><td>{d.settlement}</td><td>{d.model}<span className="table-sub">{d.service} · {d.version}</span></td><td>{money(current)}</td><td><input className="form-control" type="number" step="0.01" placeholder="0.00" aria-label={`${d.settlement}差额：${d.model}（第 ${i+1} 行）`} value={values.amounts[i]??''} onChange={e=>setValues({...values,amounts:{...values.amounts,[i]:e.target.value}})}/></td></tr>;
-     })}</tbody></table></div><CorrectionImpact impact={correction.impact} version={Number(modal.item.version)+(revising?0:1)}/></div>}
-     <div className="modal-foot"><Button onClick={onClose}>取消</Button>{publishing && (source.replacesId && source.submitter ? <Button onClick={()=>onWorkflow('return-statement',source)}>退回修改</Button> : <Button onClick={()=>onWorkflow('revise-statement',source)}>修订账单</Button>)}<Button type="submit" disabled={uploadCount>0 || Boolean(correction && ((!revising&&!correction.entries.length) || correction.impact.issue)) || (preview && !preview.ready) || changed} kind="btn-primary">{definition.submit}</Button></div>
+     <div className="modal-foot"><Button onClick={onClose}>取消</Button><Button type="submit" disabled={uploadCount>0} kind="btn-primary">{definition.submit}</Button></div>
   </form></div>;
 }
 

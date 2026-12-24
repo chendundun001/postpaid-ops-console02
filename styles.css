@@ -262,15 +262,6 @@ tbody tr:hover { background: #fbfcfc; }
 .icon-button { width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: #f2f5f6; color: #71828e; border-radius: 5px; }
 .icon-button svg { width: 14px; height: 14px; }
 .modal-body { padding: 17px 21px; }
-.correction-preview { padding: 0 21px 12px; }
-.correction-impact .table-wrap { margin: 12px 0; }
-.correction-impact table { table-layout: fixed; min-width: 405px; }
-.correction-impact caption { text-align: left; padding: 9px 10px; background: var(--canvas-blue); color: var(--ink); font-weight: 650; }
-.correction-impact caption span { margin-left: 10px; font-size: 11px; color: var(--muted); font-weight: 400; }
-.correction-impact th, .correction-impact td { padding: 7px 8px; }
-.correction-impact td, .correction-impact thead th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
-.correction-impact tbody th { font-size: 12px; font-weight: 400; color: var(--ink); }
-.correction-impact tbody tr:last-child > * { font-weight: 650; border-bottom: 1px solid var(--line); }
 .credit-amount-cards small { display: block; color: var(--muted); margin-top: 6px; font-size: 11px; }
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 13px 21px 18px; border-top: 1px solid var(--line); }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px 12px; }
@@ -308,8 +299,6 @@ tbody tr:hover { background: #fbfcfc; }
 .statement-drawer { position: fixed; inset: 0 0 0 246px; width: auto; height: 100dvh; max-height: 100dvh; box-shadow: none; animation: none; pointer-events: auto; }
 .statement-drawer .drawer-head { align-items: center; justify-content: space-between; min-height: 82px; padding: 10px 24px; gap: 20px; }
 .statement-header-main { display: grid; gap: 7px; min-width: 0; }
-.statement-version-picker { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
-.statement-version-picker .select { min-width: 0; }
 .statement-drawer .drawer-heading { min-width: 0; padding-left: 20px; }
 .statement-drawer .drawer-meta { display: none; }
 .detail-back { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 31px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 5px; background: #fff; color: #536675; font-size: 11px; font-weight: 550; cursor: pointer; white-space: nowrap; transition: border-color .15s, background .15s, color .15s; }
@@ -322,6 +311,8 @@ tbody tr:hover { background: #fbfcfc; }
 .credit-account-drawer .drawer-body { width: min(1180px,100%); margin: 0 auto; padding: 22px 28px 36px; }
 .credit-amount-cards { grid-template-columns: repeat(3,minmax(0,1fr)); }
 .credit-statement-link { margin-top: 14px; }
+.account-version-picker { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.account-version-picker .select { min-width: 0; }
 .credit-repayment-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 15px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
 .statement-amount-cards, .statement-summary-cards { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; margin-bottom: 18px; }
 .statement-amount-card, .statement-summary-cards > div { display: grid; gap: 9px; padding: 16px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
