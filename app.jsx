@@ -41,7 +41,7 @@ const TITLES = {
   credit: ["POSTPAID / CREDIT REGISTER", "授信台账", "以商户 ID 管理基础及临时授信；授信配置变更保留版本并走审批。"],
   approvals: ["APPROVALS / SEGREGATION OF DUTIES", "审批中心", "商务提交授信申请后直接进入授权审批；系统校验提交人与审批人分离。"],
   receipts: ["CASH / RECEIPT ALLOCATION", "到账与抵欠", "仅核实实际到账及商户归属后入账；抵欠由系统按既定优先级自动分配。"],
-  receivables: ["POSTPAID / ACCOUNTS RECEIVABLE", "信用账款", "对账单出账即生效，此处展示信用应付、已还、剩余待还及付款截止。"],
+  receivables: ["POSTPAID / ACCOUNTS RECEIVABLE", "信用账款", "展示信用应付、已偿还、剩余待还及付款截止时间。"],
   risk: ["RISK / TEMPORARY CREDIT & EXTENSION", "临时额度与延停", "逾期限制与资金不足分别判断；延停只豁免约定范围内的逾期调用限制。"],
   statements: ["RECONCILIATION / MONTHLY STATEMENTS", "月度对账单", "月度对账单出账即生效；企业管理员查看并下载。"],
   exceptions: ["OPERATIONS / EXCEPTION QUEUE", "异常处理", "到账、计费、抵欠、对账与导出异常均需责任人、状态、时限及处理结果。"],
@@ -87,18 +87,8 @@ function extensionBillIssue(req,rows,now) {
   if (!req.selectedBillId) return '';
   return extensionBills(rows,req.merchantId,now).some(r=>r.id===req.selectedBillId)?'':'关联账单已不属于该企业的逾期未清账单。';
 }
-function findCreditStatement(statements, record) {
-  const period = statements.filter(s => s.merchantId === record.merchantId && s.period === record.period);
-  const reference = record.statementId || record.relatedStatement;
-  const exact = reference && period.find(s => s.id === reference);
-  if (exact) return exact;
-  const root = record.billingRootId || reference;
-  const candidates = period.filter(s => !root || s.rootId === root);
-  return candidates.sort((a,b) => b.version - a.version)[0];
-}
 const amountInCents = value => value != null && value !== "" && Number.isFinite(Number(value)) ? Math.round(Number(value) * 100) : null;
 const centsToAmount = value => Number(value || 0) / 100;
-const monthlyCreditId = statement => `CB-${statement.period}-${statement.merchantId}`;
 function feeAmount(s, method) {
   const stored = method === '现金' ? s.prepaidAdjustment : s.postpaidAdjustment;
   return stored ?? centsToAmount((s.details || []).filter(d=>d.service==='费用调整' && d.settlement===method).reduce((sum,d)=>sum+amountInCents(d.amount),0));
@@ -106,58 +96,10 @@ function feeAmount(s, method) {
 function methodTotal(s, method) {
   return centsToAmount(amountInCents(method==='现金' ? s.prepaid : s.postpaid) + amountInCents(feeAmount(s,method)));
 }
-const monthlyCreditPreview = (statement, state) => {
-  if (!statement) return null;
-  const rootId = statement.rootId || statement.id;
-  const offsets = [];
-  let offsetCents = 0;
-  (state.allocations || []).forEach(allocation => {
-    if (allocation.merchantId !== statement.merchantId || allocation.status === "已冲正") return;
-    (allocation.allocations || []).forEach(line => {
-      if (line.label === "已计费未出账欠款" && line.period === statement.period && line.billingRootId === rootId) {
-        const cents = amountInCents(line.amount);
-        if (cents != null && cents > 0) {
-          offsetCents += cents;
-          offsets.push({ receiptId: allocation.receiptId, allocationId: allocation.id, at: allocation.time, amount: centsToAmount(cents) });
-        }
-      }
-    });
-  });
-  const creditGrossCents = amountInCents(methodTotal(statement, "信用")) || 0;
-  return {
-    rootId,
-    statementId: statement.id,
-    creditBillId: monthlyCreditId(statement),
-    period: statement.period,
-    merchantId: statement.merchantId,
-    creditGross: centsToAmount(creditGrossCents),
-    prebillOffset: centsToAmount(offsetCents),
-    offsets,
-    amount: centsToAmount(Math.max(0, creditGrossCents - offsetCents)),
-    dueAt: statement.dueAt || "",
-    ready: true,
-    checks: []
-  };
-};
 const makeId = (prefix) => `${prefix}-${Date.now().toString().slice(-7)}`;
-function monthlyCreditRow(statement, data, simTime) {
-  const rootId = statement.rootId || statement.id;
-  const receivable = data.receivables.find(r => !r.originalBillId && r.merchantId === statement.merchantId && r.period === statement.period && (r.statementId === statement.id || r.id === statement.creditReceivableId || r.billingRootId === rootId))
-    // 早期演示数据未留存账款与对账单的关联字段；同企业同账期唯一出账应收可直接回填关联。
-    || data.receivables.find(r => !r.originalBillId && !r.statementId && !r.billingRootId && !r.creditReceivableId && r.merchantId === statement.merchantId && r.period === statement.period);
-  const preview = monthlyCreditPreview(statement, data);
-  const prebillPaid = Number(statement.prebillOffsetAmount ?? preview.prebillOffset);
-  const creditAmount = methodTotal(statement,'信用');
-  if (!creditAmount && !receivable && prebillPaid <= 0) return null;
-  return {key:`statement:${statement.id}`, id:receivable?.id || statement.creditBillId || monthlyCreditId(statement),
-    period:statement.period, merchant:statement.legalName || statement.merchant, creditAmount,
-    paid:prebillPaid + Number(receivable?.paid || 0), remaining:receivable ? outstandingAmount(receivable) : Number(preview.amount),
-    dueAt:receivable?.dueAt || statement.dueAt || '', published:true, statement, receivable,
-    status:receivable ? receivablePaymentStatus(receivable, simTime) : (Number(preview.amount) > 0 ? '待付款' : '已结清')};
-}
-function creditRepaymentRows(receivable, statement, data) {
+function creditRepaymentRows(receivable, data) {
   if (!receivable) return [];
-  const rootId = statement?.rootId || statement?.id || receivable.billingRootId;
+  const rootId = receivable.billingRootId;
   const receipts = new Map(data.receipts.map(receipt => [receipt.id, receipt]));
   const tasks = [...(data.allocations || []).filter(task => task.receiptId && task.status !== "已冲正")];
   for (const receipt of data.receipts) {
@@ -246,9 +188,9 @@ function seedData() {
       { id: "AR-2026-09-10072", merchantId: "MCH-10072", merchant: "云栈数据服务（上海）有限公司", period: "2026-09", amount: 31000, paid: 15000, dueAt: "2026-10-20 23:59:59", status: "部分付款", publishedAt: "2026-10-03 16:58", rule: "特批：次月 20 日" },
       { id: "AR-2026-10-10072", merchantId: "MCH-10072", merchant: "云栈数据服务（上海）有限公司", period: "2026-10", amount: 70000, paid: 0, dueAt: "2026-11-20 23:59:59", status: "待付款", publishedAt: "2026-11-03 16:58", rule: "特批：次月 20 日" },
       { id: "AR-2026-10-10132", merchantId: "MCH-10132", merchant: "砺行智能制造股份有限公司", period: "2026-10", amount: 112000, paid: 0, dueAt: "2026-11-25 23:59:59", status: "待付款", publishedAt: "2026-11-03 17:12", rule: "特批：次月 25 日" },
-      { id: "AR-2026-11-10028", merchantId: "MCH-10028", merchant: "澄星智能科技有限公司", period: "2026-11", amount: 50000, paid: 0, dueAt: "2026-12-25 23:59:59", status: "待付款", publishedAt: "2026-12-01 00:00", rule: "特批：次月 25 日", billingRootId: "ST-2026-11-10028-TEST", statementId: "ST-2026-11-10028-TEST" },
-      { id: "AR-2026-11-10072", merchantId: "MCH-10072", merchant: "云栈数据服务（上海）有限公司", period: "2026-11", amount: 65000, paid: 0, dueAt: "2026-12-20 23:59:59", status: "待付款", publishedAt: "2026-12-01 00:00", rule: "特批：次月 20 日", billingRootId: "ST-2026-11-10072-TEST", statementId: "ST-2026-11-10072-TEST" },
-      { id: "AR-2026-11-10132", merchantId: "MCH-10132", merchant: "砺行智能制造股份有限公司", period: "2026-11", amount: 90000, paid: 0, dueAt: "2026-12-25 23:59:59", status: "待付款", publishedAt: "2026-12-01 00:00", rule: "特批：次月 25 日", billingRootId: "ST-2026-11-10132-TEST", statementId: "ST-2026-11-10132-TEST" },
+      { id: "AR-2026-11-10028", merchantId: "MCH-10028", merchant: "澄星智能科技有限公司", period: "2026-11", amount: 50000, paid: 0, dueAt: "2026-12-25 23:59:59", status: "待付款", publishedAt: "2026-12-01 00:00", rule: "特批：次月 25 日", billingRootId: "ST-2026-11-10028-TEST" },
+      { id: "AR-2026-11-10072", merchantId: "MCH-10072", merchant: "云栈数据服务（上海）有限公司", period: "2026-11", amount: 65000, paid: 0, dueAt: "2026-12-20 23:59:59", status: "待付款", publishedAt: "2026-12-01 00:00", rule: "特批：次月 20 日", billingRootId: "ST-2026-11-10072-TEST" },
+      { id: "AR-2026-11-10132", merchantId: "MCH-10132", merchant: "砺行智能制造股份有限公司", period: "2026-11", amount: 90000, paid: 0, dueAt: "2026-12-25 23:59:59", status: "待付款", publishedAt: "2026-12-01 00:00", rule: "特批：次月 25 日", billingRootId: "ST-2026-11-10132-TEST" },
       { id: "AR-2026-10-10145", merchantId: "MCH-10145", merchant: "青禾数字传媒有限公司", period: "2026-10", amount: 90000, paid: 0, dueAt: "2026-11-30 23:59:59", status: "待付款", publishedAt: "2026-11-03 17:33", rule: "特批：次月 30 日" },
       { id: "AR-2026-10-10162", merchantId: "MCH-10162", merchant: "沐川智能物流有限公司", period: "2026-10", amount: 23000, paid: 0, dueAt: "2026-11-25 23:59:59", status: "待付款", publishedAt: "2026-11-03 17:44", rule: "次月 15 日（平台出账延迟顺延）" },
       { id: "AR-2026-09-10173", merchantId: "MCH-10173", merchant: "云初软件服务有限公司", period: "2026-09", amount: 12000, paid: 0, dueAt: "2026-10-15 23:59:59", status: "待付款", publishedAt: "2026-10-03 17:24", rule: "次月 15 日" },
@@ -804,42 +746,29 @@ function App({initialData, initialRevision}) {
   }
 
   function ReceivablesPage() {
-    const eligibleStatements = data.statements.filter(s =>
-      (!isPortal || s.merchantId === portalMerchantId) &&
-      (!s.replacesId || s.status !== "已撤销")
-    );
-    const latestVersionByRoot = new Map();
-    eligibleStatements.forEach(s => { const root = s.rootId || s.id; latestVersionByRoot.set(root, Math.max(latestVersionByRoot.get(root) || 0, Number(s.version || 0))); });
-    const monthlyRows = eligibleStatements.filter(s => Number(s.version || 0) === latestVersionByRoot.get(s.rootId || s.id))
-      .map(s => monthlyCreditRow(s, data, simTime)).filter(Boolean);
-    const mappedReceivableIds = new Set(monthlyRows.map(row => row.receivable?.id).filter(Boolean));
-    const otherReceivables = data.receivables.filter(r =>
-      !mappedReceivableIds.has(r.id) && (!isPortal || r.merchantId === portalMerchantId)
-    ).map(receivable => {
+    const visibleReceivables = data.receivables.filter(r => !isPortal || r.merchantId === portalMerchantId);
+    const allRows = visibleReceivables.map(receivable => {
       const remaining = outstandingAmount(receivable);
-      const statement = findCreditStatement(data.statements.filter(s => !isPortal || s.merchantId === portalMerchantId), receivable);
       return {key:`receivable:${receivable.id}`, id:receivable.id, period:receivable.period, merchant:receivable.merchant,
         creditAmount:receivable.amount, paid:receivable.paid, remaining, dueAt:receivable.dueAt,
-        status:receivablePaymentStatus(receivable, simTime), statement, receivable, published:true};
-    });
-    const allRows = [...monthlyRows, ...otherReceivables].sort((a,b)=>b.period.localeCompare(a.period) || a.merchant.localeCompare(b.merchant));
+        status:receivablePaymentStatus(receivable, simTime), receivable, published:true};
+    }).sort((a,b)=>b.period.localeCompare(a.period) || a.merchant.localeCompare(b.merchant));
     const statuses = ["待付款","部分付款","已结清","已逾期","部分付款且已逾期"];
     const items = pageSearch(allRows, row=>`${row.id} ${row.merchant} ${row.period} ${row.status}`);
-    const pageActions = <Button onClick={()=>exportCsv("credit-ledger.csv", [["消费账期","账款编号","企业名称","月度对账单","信用消费金额","已偿还金额","剩余待还金额","付款截止时间","状态"], ...items.map(r=>[r.period,r.id,r.merchant,r.statement?.id || "",r.creditAmount,r.paid,r.remaining,r.published?r.dueAt:'',r.status])])} icon="download">导出列表</Button>;
+    const pageActions = <Button onClick={()=>exportCsv("credit-ledger.csv", [["消费账期","账款编号","企业名称","信用消费金额","已偿还金额","剩余待还金额","付款截止时间","状态"], ...items.map(r=>[r.period,r.id,r.merchant,r.creditAmount,r.paid,r.remaining,r.published?r.dueAt:'',r.status])])} icon="download">导出列表</Button>;
     const openRow = row => {
       setCreditRepaymentPage(0);
-      if (row.receivable) openReceivable(row.receivable);
-      else if (row.statement) { openStatement(row.statement); setStatementDetailTab("信用账款"); }
+      openReceivable(row.receivable);
     };
     return <><PageHead actions={pageActions}/>
-      <Panel title={isPortal ? "企业信用账款" : "信用账款"} subtitle={isPortal ? "对账单出账后生成的应付账款及其还款进度。" : "账款在对账单出账时生成；出账前抵欠直接冲减应付金额。"} icon="ledger" flush>
+      <Panel title={isPortal ? "企业信用账款" : "信用账款"} subtitle={isPortal ? "展示企业信用应付账款及其还款进度。" : "展示信用应付、已偿还、剩余待还与付款截止时间。"} icon="ledger" flush>
         <div className="toolbar"><div className="toolbar-left"><div className="search-box"><Icon name="search" size={14}/><input className="search-input" value={query} placeholder="查询账期 / 账款编号 / 企业" onChange={e=>setQuery(e.target.value)}/></div><select className="select" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option>全部状态</option>{statuses.map(status=><option key={status}>{status}</option>)}</select></div></div>
-        <div className="table-wrap"><table><thead><tr><th>消费账期/账期编号</th><th>企业名称</th><th>月度对账单</th><th>信用消费金额</th><th>已偿还金额</th><th>剩余待还金额</th><th>付款截止时间</th><th>状态</th><th>操作</th></tr></thead><tbody>{items.map(row=><tr key={row.key}>
-          <td>{row.period}<span className="table-sub mono">{row.id}</span></td><td>{row.merchant}</td><td>{row.statement?<button type="button" className="btn-link mono" onClick={()=>{navigate("statements");openStatement(row.statement);}}>{row.statement.rootId || row.statement.id}</button>:"—"}</td><td className="amount">{money(row.creditAmount)}</td><td className="amount good">{money(row.paid)}</td><td className="amount strong">{money(row.remaining)}</td><td>{row.published && row.dueAt || '—'}</td>
+        <div className="table-wrap"><table><thead><tr><th>消费账期/账期编号</th><th>企业名称</th><th>信用消费金额</th><th>已偿还金额</th><th>剩余待还金额</th><th>付款截止时间</th><th>状态</th><th>操作</th></tr></thead><tbody>{items.map(row=><tr key={row.key}>
+          <td>{row.period}<span className="table-sub mono">{row.id}</span></td><td>{row.merchant}</td><td className="amount">{money(row.creditAmount)}</td><td className="amount good">{money(row.paid)}</td><td className="amount strong">{money(row.remaining)}</td><td>{row.published && row.dueAt || '—'}</td>
           <td><Badge tone={row.status === "已结清" ? "good" : row.status === "待付款" ? "info" : row.status.includes("逾期") ? "bad" : "warn"}>{row.status}</Badge></td>
           <td><Button size="btn-sm" onClick={()=>openRow(row)}>详情</Button></td>
-        </tr>)}</tbody></table>{!items.length&&<Empty title="暂无信用账款记录" hint="对账单出账后自动生成账款记录。"/>}</div>
-        <div className="table-foot"><span>共 {items.length} 条</span><span>出账即生成应收；还款状态按实际到账更新。</span></div>
+        </tr>)}</tbody></table>{!items.length&&<Empty title="暂无信用账款记录" hint="账款记录会显示在这里。"/>}</div>
+        <div className="table-foot"><span>共 {items.length} 条</span><span>还款状态按实际到账更新。</span></div>
       </Panel>
     </>;
   }
@@ -856,8 +785,8 @@ function App({initialData, initialRevision}) {
     const actions = !isPortal && <Button onClick={()=>exportCsv("monthly-statements.csv", [["账期","对账单号","企业名称","支付方式","本期对账金额","信用消费金额","付款截止时间","出账时间"], ...visibleItems.map(s=>[s.period,s.rootId || s.id,s.legalName || s.merchant,s.prepaid&&s.postpaid?"现金＋信用":s.postpaid?"信用":"现金",s.amount,methodTotal(s,'信用'),s.dueAt,s.publishedAt||""])])} icon="download">导出列表</Button>;
     return <><PageHead actions={actions} />
       {isPortal && <div className="portal-header"><div><div className="portal-label">企业资产账单 · 月度对账单</div><div className="portal-help">门户预览仅用于切换虚构的测试商户；生产环境商户范围由服务端身份确定。</div></div><label className="portal-tenant-picker"><span>当前预览企业</span><select className="select" value={portalMerchantId} onChange={e=>setPortalMerchantId(e.target.value)}>{data.accounts.map(a=><option key={a.merchantId} value={a.merchantId}>{a.merchant} · {a.merchantId}</option>)}</select></label></div>}
-       {!isPortal && <div className="grid grid-3" style={{marginBottom:14}}><Metric label="对账单数量" value={`${latestStatements.length}`} foot="出账即生效" icon="file"/><Metric label="信用账款" value={`${data.receivables.filter(r=>!isPortal || r.merchantId===portalMerchantId).length}`} foot="出账时自动生成" icon="ledger"/><Metric label="已结清账款" value={`${data.receivables.filter(r=>receivablePaymentStatus(r,simTime)==="已结清").length}`} foot="按实际到账更新" icon="approval"/></div>}
-      <Panel title={isPortal ? "企业月度对账单" : "月度对账单列表"} subtitle={isPortal ? "本期对账金额是当月费用；实时待还金额请查看信用账款。" : "汇总与明细使用同一单号及计费数据；付款进度由信用账款提供。"} icon="statement" flush>
+       {!isPortal && <div className="grid grid-3" style={{marginBottom:14}}><Metric label="对账单数量" value={`${latestStatements.length}`} foot="出账即生效" icon="file"/></div>}
+      <Panel title={isPortal ? "企业月度对账单" : "月度对账单列表"} subtitle={isPortal ? "本期对账金额是当月费用。" : "汇总与明细使用同一单号及计费数据。"} icon="statement" flush>
         <>
         <div className="toolbar"><div className="toolbar-left"><div className="search-box"><Icon name="search" size={14}/><input className="search-input" value={query} placeholder="查询对账单号 / 企业 / 账期" onChange={e=>setQuery(e.target.value)}/></div><select className="select"><option>全部结算方式</option><option>现金</option><option>信用</option><option>混合</option></select></div><div className="toolbar-right"><span className="small quiet">按账期倒序</span></div></div>
         <div className="table-wrap"><table><thead><tr><th>账期/对账单号</th><th>企业名称</th><th>支付方式</th><th>本期对账金额</th><th>信用消费金额</th><th>付款截止时间</th><th>出账时间</th><th>操作</th></tr></thead><tbody>{visibleItems.map(s=>{
@@ -867,7 +796,7 @@ function App({initialData, initialRevision}) {
           <div className="table-foot"><span>共 {visibleItems.length} 份对账单</span><span>出账即生效，按账期倒序展示</span></div>
         </>
       </Panel>
-      {isPortal && <div className="notice-card section-gap"><Icon name="info" size={14}/><span>对账单出账即生效；付款进度以信用账款为准。</span></div>}
+      {isPortal && <div className="notice-card section-gap"><Icon name="info" size={14}/><span>对账单出账即生效。</span></div>}
     </>;
   }
 
@@ -942,7 +871,6 @@ function App({initialData, initialRevision}) {
     const closeTrace=()=>setDrawer(null);
     const creditBill = drawer.type === "creditBill" ? data.creditBills.find(b=>b.id===drawer.id) : null;
     const receivable = drawer.type === "receivable" ? data.receivables.find(r=>r.id===drawer.id) : null;
-    const archive = drawer.type === "archivedStatement" ? [...data.receivables,...(isPortal ? [] : data.creditBills)].find(r=>r.id===drawer.id && (!isPortal || r.merchantId===portalMerchantId)) : null;
     const request = drawer.type === "request" ? data.requests.find(r=>r.id===drawer.id) : null;
     const exception = drawer.type === "exception" ? data.exceptions.find(x=>x.id===drawer.id) : null;
     const summaryPanel = (rows, panelTitle = "业务信息") => <Panel title={panelTitle} icon="file"><div className="detail-list">{rows.map(([k,v])=><React.Fragment key={k}><span className="detail-label">{k}</span><span className="detail-value">{v}</span></React.Fragment>)}</div></Panel>;
@@ -957,25 +885,16 @@ function App({initialData, initialRevision}) {
       if(account.periodHistory?.length)body=<>{body}<Panel title="历史授信配置" icon="credit">{account.periodHistory.slice().reverse().map((v,i)=><div key={v.replacedBy||i}>{summaryPanel([['原授信期限',`${v.effectiveAt} 至 ${v.expiresAt}`],['原授信状态',v.status||'历史未记录'],['原基础额度',v.baseLimit==null?'历史未记录':money(v.baseLimit)],['原付款规则',v.dueRule||'历史未记录'],['后续开通申请',v.replacedBy||'历史未记录']])}</div>)}</Panel></>;
       if(recent)body=<><Panel title="最近提交的申请" icon="approval">{applicationSummary(recent)}</Panel>{body}</>;
       body=<>{body}<Panel title="授信申请附件" icon="file">{materials.length?materials.map(r=><div key={r.id}><strong>{r.id} · {r.status}</strong>{[['企业及经办核验依据',r.verificationEvidence],['合同 / 协议',r.contractAgreement]].map(([title,files])=><div className="detail-files" key={title}>{title}：{Array.isArray(files)&&files.length?files.map((f,i)=><span key={i}>{/\.(pdf|png|jpe?g)$/i.test(f.name)&&<button className="file-link" onClick={()=>previewFile(f,r.id)}>查看</button>}<a className="file-link" href={f.dataUrl} download={f.name} onClick={()=>commit(r.id,`下载附件｜${f.name}`,p=>p)}>{f.name} · 下载</a></span>):'无附件'}</div>)}</div>):'暂无开通申请附件'}</Panel></>;
-    } else if (archive) {
-      title = `${archive.merchant}（${archive.period}）`; meta = "月度对账单 · 历史账期";
-      body = <><p className="notice-card">未留存此账期的完整月度对账单，以下信息来自关联信用账款。</p>{summaryPanel([["企业名称",archive.merchant],["消费账期",archive.period],["账款编号",archive.id],["信用应付金额",money(archive.amount)],["付款截止时间",archive.dueAt || "—"]])}</>;
     } else if (statement) {
         title = `${statement.legalName || statement.merchant}（${statement.period}）`; meta = `${statement.rootId || statement.id}${statement.publishedAt ? ` · ${statement.publishedAt}` : ""}`;
-       const linkedBills = data.creditBills.filter(b=>b.merchantId===statement.merchantId&&b.period===statement.period&&b.type!=="补充账款");
-        const prebillOffsets = (data.allocations||[]).flatMap(a=>a.merchantId===statement.merchantId&&a.status!=="已冲正"?(a.allocations||[]).filter(line=>line.label==="已计费未出账欠款"&&line.period===statement.period&&line.billingRootId===(statement.rootId||statement.id)).map(line=>({...line,receiptId:a.receiptId,allocationId:a.id})):[]);
        actions = <Button onClick={()=>exportCsv(`${statement.rootId || statement.id}.csv`, [["服务名称","模型","价格版本","结算方式","单位","非缓存输入","缓存输入","输出","价格规则","金额"], ...statement.details.map(d=>[d.service,d.model,d.version,d.settlement,d.unit,d.input,d.cached,d.output,d.price,d.amount])])} icon="download">下载明细</Button>;
-      const monthlyRow = monthlyCreditRow(statement, data, simTime);
-      const creditRows = monthlyRow ? [monthlyRow] : [];
-      const displayedRemaining = monthlyRow?.remaining ?? 0;
       const yuan = value => `￥${Number(value || 0).toLocaleString("zh-CN", {minimumFractionDigits:2, maximumFractionDigits:2})}`;
       const detailsPanel = statementDetailTab === "月度明细";
-      body = <>{isPortal && <div className="notice-card"><Icon name="info" size={14}/><span>对账单出账即生效；信用账款按实际到账更新。</span></div>}
-        <div className="statement-amount-cards">{[["本期对账金额",statement.amount],["现金消费金额",methodTotal(statement,'现金')],["信用消费金额",methodTotal(statement,'信用')],["剩余待还金额",displayedRemaining]].map(([label,value])=><div className="statement-amount-card" key={label}><span>{label}</span><strong>{yuan(value)}</strong></div>)}</div>
-        <div className="tabs statement-detail-tabs">{["账单信息","月度明细","信用账款"].map(tab=><button key={tab} className={`tab ${statementDetailTab===tab?"active":""}`} onClick={()=>setStatementDetailTab(tab)}>{tab}</button>)}</div>
+      body = <>{isPortal && <div className="notice-card"><Icon name="info" size={14}/><span>对账单出账即生效。</span></div>}
+        <div className="statement-amount-cards">{[["本期对账金额",statement.amount],["现金消费金额",methodTotal(statement,'现金')],["信用消费金额",methodTotal(statement,'信用')]].map(([label,value])=><div className="statement-amount-card" key={label}><span>{label}</span><strong>{yuan(value)}</strong></div>)}</div>
+        <div className="tabs statement-detail-tabs">{["账单信息","月度明细"].map(tab=><button key={tab} className={`tab ${statementDetailTab===tab?"active":""}`} onClick={()=>setStatementDetailTab(tab)}>{tab}</button>)}</div>
         {statementDetailTab === "账单信息" && <Panel title="账单信息" icon="file"><div className="detail-list"><span className="detail-label">企业名称</span><span className="detail-value">{statement.legalName}</span><span className="detail-label">账期</span><span className="detail-value">{statement.period}</span><span className="detail-label">出账时间</span><span className="detail-value">{statement.publishedAt || "—"}</span></div></Panel>}
         {detailsPanel && <window.MonthlyPaper statement={statement} mode={statementDetailMode} setMode={setStatementDetailMode} onExport={(name)=>{commit(`导出 ${name}`,"月度明细 Excel｜本地生成文件。",p=>p);toast("已生成 Excel 文件。","good");}}/>}
-        {statementDetailTab === "信用账款" && <Panel title="信用账款" subtitle="已偿还金额包含出账前分配到本账期的有效抵欠。" icon="ledger" flush><div className="table-wrap"><table><thead><tr><th>消费账期/账款编号</th><th>企业名称</th><th>信用消费金额</th><th>已偿还金额</th><th>剩余待还金额</th><th>付款截止时间</th><th>状态</th></tr></thead><tbody>{creditRows.map(r=><tr key={r.id}><td>{r.period}<span className="table-sub mono">{r.id}</span></td><td>{r.merchant}</td><td className="amount">{money(r.creditAmount)}</td><td className="amount">{money(r.paid)}</td><td className="amount strong">{money(r.remaining)}</td><td>{r.dueAt}</td><td><Badge tone={r.status==="待付款"?"warn":r.status.includes("逾期")?"bad":r.status==="已结清"?"good":"neutral"}>{r.status}</Badge></td></tr>)}</tbody></table>{creditRows.length===0&&<Empty title="本期无信用账款" hint="纯现金或已全额抵欠的账期无需生成信用应收。"/>}</div></Panel>}
       </>;
 
     } else if (receipt) {
@@ -984,16 +903,14 @@ function App({initialData, initialRevision}) {
       body=<window.ReceiptDetail r={receipt} data={data} name={requestMerchantName} summaryPanel={summaryPanel}/>;
     } else if (creditBill || receivable) {
       const record = receivable || creditBill;
-      const linkedStatement = findCreditStatement(data.statements.filter(visibleStatement), record);
-      const monthlyRow = linkedStatement && monthlyCreditRow(linkedStatement, data, simTime);
       const published = Boolean(receivable || creditBill?.publishedAt || creditBill?.status === "已发布");
-      const baseAmount = receivable ? (receivable.originalBillId || !linkedStatement ? Number(receivable.amount) : methodTotal(linkedStatement,'信用')) : creditBill ? Number(creditBill.amount) : Number(monthlyRow?.creditAmount || record.postpaid || 0);
-      const prePaid = receivable?.originalBillId ? 0 : Number(linkedStatement?.prebillOffsetAmount ?? monthlyRow?.paid - Number(receivable?.paid || 0)) || 0;
+      const baseAmount = receivable ? Number(receivable.amount) : Number(creditBill.amount);
+      const paymentRows = receivable ? creditRepaymentRows(receivable, data) : [];
+      const prePaid = receivable?.originalBillId ? 0 : paymentRows.filter(row => row.type === "出账前抵欠").reduce((sum,row)=>sum+Number(row.amount||0),0);
       const postPaid = Number(receivable?.paid || 0);
       const paid = prePaid + postPaid;
       const remaining = receivable ? outstandingAmount(receivable) : Number(creditBill.amount);
       const detailStatus = receivable ? receivablePaymentStatus(receivable, simTime) : "待付款";
-      const paymentRows = receivable ? creditRepaymentRows(receivable, linkedStatement, data) : [];
       const repaymentPageSize = 10;
       const repaymentPageCount = Math.max(1, Math.ceil(paymentRows.length / repaymentPageSize));
       const currentRepaymentPage = Math.min(creditRepaymentPage, repaymentPageCount - 1);
@@ -1001,7 +918,7 @@ function App({initialData, initialRevision}) {
       title = `${record.merchant}（${record.period}）`;
       const companyName = record.merchant;
       const period = record.period;
-      const dueAt = receivable?.dueAt || creditBill?.dueAt || monthlyRow?.dueAt || linkedStatement?.dueAt;
+      const dueAt = receivable?.dueAt || creditBill?.dueAt;
       const publishedAt = receivable?.publishedAt || creditBill?.publishedAt || "—";
       const overpayment = receivable?.overpaymentBalance;
       body = <>
@@ -1014,7 +931,7 @@ function App({initialData, initialRevision}) {
            <span className="detail-label">付款截止时间</span><span className="detail-value">{published ? dueAt || '—' : dueAt ? `${dueAt}（预计）` : '—'}</span>
            <span className="detail-label">出账时间</span><span className="detail-value">{publishedAt}</span>
            {overpayment>0&&<><span className="detail-label">待核对多付款</span><span className="detail-value">{money(overpayment)}（待财务处理）</span></>}
-         </div>{linkedStatement && <div className="credit-statement-link"><Button kind="btn-link" onClick={()=>openStatement(linkedStatement)}>查看月度对账单 · {linkedStatement.rootId || linkedStatement.id}</Button></div>}</Panel>
+         </div></Panel>
         <Panel title="还款明细" icon="receipt" flush><div className="table-wrap"><table><thead><tr><th>到账记录编号</th><th>流水类型</th><th>付款时间</th><th>偿还金额</th><th>状态</th></tr></thead><tbody>{visiblePaymentRows.map((row,index)=><tr key={`${row.id}-${row.type}-${currentRepaymentPage}-${index}`}><td className="mono">{row.id}</td><td>{row.type}</td><td>{row.time || "—"}</td><td className="amount">{money(row.amount)}</td><td><Badge tone={row.status.includes("完成")?"good":"info"}>{row.status}</Badge></td></tr>)}</tbody></table>{!paymentRows.length&&<Empty title="暂无还款流水" hint="经核验的到账抵欠记录会显示在这里。"/>}</div>{paymentRows.length>0&&<div className="credit-repayment-pagination"><span>共 {paymentRows.length} 条 · 第 {currentRepaymentPage+1}/{repaymentPageCount} 页</span><div className="inline-actions"><Button size="btn-sm" disabled={currentRepaymentPage===0} onClick={()=>setCreditRepaymentPage(currentRepaymentPage-1)}>上一页</Button><Button size="btn-sm" disabled={currentRepaymentPage>=repaymentPageCount-1} onClick={()=>setCreditRepaymentPage(currentRepaymentPage+1)}>下一页</Button></div></div>}</Panel>
         {!receivable && creditBill?.checks && <Panel title="发布前财务核对清单" icon="check"><div className="check-list">{[["商户主体及商户 ID 已核验",creditBill.checks.merchantVerified],["消费归属月份与完成时间一致",creditBill.checks.periodPreserved],["消费明细、计量与价格快照已核对",creditBill.checks.consumptionReconciled && creditBill.checks.pricingSnapshotValid],["出账前抵欠已核对且无重复应付",creditBill.checks.prebillOffsetsChecked],["付款截止符合规则",creditBill.checks.dueRuleValid]].map(([label,ok])=><div className="check-row" key={label}><span className={`check-mark ${ok?"":"pending"}`}>{ok?"✓":"!"}</span><span>{label}</span></div>)}</div></Panel>}
       </>;
@@ -1063,8 +980,8 @@ function App({initialData, initialRevision}) {
       const source=`${drawer.type}:${drawer.id}`;
       actions=<>{actions}<Button icon="exception" onClick={()=>reportException(source)}>上报异常</Button></>;
     }
-    const fullPageDetail = statement || archive || creditDetail;
-    return <div className="drawer-backdrop" onMouseDown={e=>e.target===e.currentTarget&&closeTrace()}><aside className={`drawer ${statement || archive ?"statement-drawer":""} ${creditDetail?"credit-account-drawer":""}`}><div className="drawer-head">{fullPageDetail?<div className="statement-header-main"><button className="detail-back" onClick={closeTrace}><Icon name="chevron" size={14}/>{drawer.parent?'返回处理单':'返回列表'}</button><div className="drawer-heading"><div className="drawer-title">{title}</div></div></div>:<div className="drawer-heading"><div className="drawer-title">{title}</div><div className="drawer-meta">{meta}</div></div>}<div className="inline-actions">{actions}<button className="icon-button" onClick={closeTrace} aria-label="关闭详情"><Icon name="close" size={14}/></button></div></div><div className="drawer-body">{body || <Empty/>}</div></aside></div>;
+    const fullPageDetail = statement || creditDetail;
+    return <div className="drawer-backdrop" onMouseDown={e=>e.target===e.currentTarget&&closeTrace()}><aside className={`drawer ${statement ?"statement-drawer":""} ${creditDetail?"credit-account-drawer":""}`}><div className="drawer-head">{fullPageDetail?<div className="statement-header-main"><button className="detail-back" onClick={closeTrace}><Icon name="chevron" size={14}/>{drawer.parent?'返回处理单':'返回列表'}</button><div className="drawer-heading"><div className="drawer-title">{title}</div></div></div>:<div className="drawer-heading"><div className="drawer-title">{title}</div><div className="drawer-meta">{meta}</div></div>}<div className="inline-actions">{actions}<button className="icon-button" onClick={closeTrace} aria-label="关闭详情"><Icon name="close" size={14}/></button></div></div><div className="drawer-body">{body || <Empty/>}</div></aside></div>;
   }
 
   function CurrentPage() {

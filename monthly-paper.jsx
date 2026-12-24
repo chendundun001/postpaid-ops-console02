@@ -62,7 +62,7 @@ function MonthlyPaper({statement, mode, setMode, onExport}) {
       const amount = row[headers.length-1];
       return <tr key={i} className={subtotal?'paper-total':''}>{subtotal || row.length===1 ? <td colSpan={row.length===1?headers.length:headers.length-1}>{row[0]}</td> : row.slice(0,-1).map((v,j)=><td key={j}>{v}</td>)}{amount!=null && <td className="paper-amount">{Number(amount).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>}</tr>;
     })}</tbody></table>
-    <p className="paper-note">金额单位：人民币元。对账合计包含现金消费、信用消费及费用调整；实际待还金额请查看信用账款。</p>
+    <p className="paper-note">金额单位：人民币元。对账合计包含现金消费、信用消费及费用调整。</p>
     <footer>{['客户','出账方'].map(name=><div key={name}><b>{name}签章：</b><i></i><span>日期：________________</span></div>)}</footer>
   </article>;
   return <section className="monthly-preview">
