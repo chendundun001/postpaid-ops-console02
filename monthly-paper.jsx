@@ -1,5 +1,5 @@
 // The screen, the print page and the workbook all use the same statement snapshot.
-function MonthlyPaper({statement, mode, setMode, status, onExport}) {
+function MonthlyPaper({statement, mode, setMode, onExport}) {
   const {Button} = window;
   const s = statement;
   const lines = s.details || [];
@@ -31,7 +31,7 @@ function MonthlyPaper({statement, mode, setMode, status, onExport}) {
   const totalLabel = '本期对账合计（非待付款金额）';
   summary.push([totalLabel,'','',s.amount]);
   const detail = lines.map(l=>[l.model,l.service,l.version,l.settlement,l.input,l.cached,l.output,l.unit,l.price,Number(l.amount)]);
-  if (!detail.length) detail.push(['此版本未留存逐项明细']);
+  if (!detail.length) detail.push(['未留存逐项明细']);
   for (const [label,amount] of [...totals,[totalLabel,s.amount]]) detail.push([label,'','','','','','','','',amount]);
   const views = {汇总:{headers:['名称','计费期间','用量 / 调整说明','金额（元）'],rows:summary},明细:{headers:['模型名称','服务名称','计费期间','支付方式','非缓存输入','缓存输入','输出 / 数量','计费单位','实际结算价','小计（元）'],rows:detail}};
   const {headers,rows} = views[mode];
@@ -40,7 +40,7 @@ function MonthlyPaper({statement, mode, setMode, status, onExport}) {
     const workbook = XLSX.utils.book_new();
     for (const name of [mode,mode === '汇总' ? '明细' : '汇总']) {
       const view = views[name];
-      const heading = [[`月度对账${name} · 演示样张`],...metadata,['账单状态',status],[],view.headers];
+      const heading = [[`月度对账${name} · 演示样张`],...metadata,[],view.headers];
       const sheet = XLSX.utils.aoa_to_sheet([...heading,...view.rows]);
       sheet['!cols'] = view.headers.map((_,i)=>({wch: i===0 ? 34 : i===1 ? 36 : 20}));
       view.rows.forEach((row,i)=>{
@@ -54,7 +54,7 @@ function MonthlyPaper({statement, mode, setMode, status, onExport}) {
     onExport(filename);
   };
   const paper = <article className={`monthly-paper ${mode==='明细'?'itemized':''}`} aria-label={`月度对账${mode}样张`}>
-    <div className="paper-caption">演示样张 · 非正式账单 · {status}</div>
+    <div className="paper-caption">演示样张 · 非正式账单</div>
     <h2>月度对账{mode === '汇总' ? '单' : '明细'}</h2>
     <dl className="paper-meta">{metadata.map(([key,value])=><div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
     <table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((row,i)=>{
